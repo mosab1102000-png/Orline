@@ -456,9 +456,17 @@ function coverageStress(p){
  const check=(x,min,max,label)=>{if(!Number.isSafeInteger(x)||x<min||x>max)throw Error(label+' غير صالح');return x;};
  const obligation=check(p.obligationMg,0,1e10,'التزام'),cover=check(p.coveredMg,0,1e10,'غطاء'),price=check(p.price,1,1e8,'سعر'),cash=check(p.cash,0,1e12,'نقد حر');
  const ratio=obligation?cover/obligation*100:null;
+ const higherPrice=Math.round(price*108/100);
+ const lowerPrice=Math.round(price*92/100);
  const scenarios=[['1_DAY',10],['3_DAYS',25],['7_DAYS',40],['FULL',100]].map(([period,pct])=>{
-  const mg=Math.round(obligation*pct/100),payout=metalValue(mg,1000000,price),stressed=metalValue(mg,1000000,Math.round(price*1.08));
-  return {period,pct,mg,payout,weightGap:Math.max(0,mg-cover),cashSurplus:cash-payout,priceUp8Surplus:cash-stressed};
+  const mg=Math.round(obligation*pct/100);
+  const payout=metalValue(mg,1000000,price);
+  return {
+   period,pct,mg,payout,weightGap:Math.max(0,mg-cover),
+   cashSurplus:cash-payout,
+   priceUp8Surplus:cash-metalValue(mg,1000000,higherPrice),
+   priceDown8Surplus:cash-metalValue(mg,1000000,lowerPrice),
+  };
  });
  return {ratio,coverageGap:Math.max(0,obligation-cover),scenarios};
 }
@@ -1585,7 +1593,25 @@ async function enterpriseForm(key,d,f,raw){
   const cfg=Object.fromEntries(Object.entries(d).map(([k,v])=>[k,Number(v)]));cfg.growth/=100;cfg.buyShare/=100;latestMatrix=scenarioMatrix(cfg,projectFinance);if(d.scenario==='conservative'){cfg.volume*=.7;cfg.sell=cfg.cost+(cfg.sell-cfg.cost)*.8;cfg.marketing*=1.15;}if(d.scenario==='upside')cfg.volume*=1.3;
   document.querySelector('#forecast-result').innerHTML=renderForecast(projectFinance(cfg))+'<section class="section">'+head('مصفوفة 12 سيناريو لرأس المال',btn('تصدير المصفوفة','exportMatrix','outline small'))+'<p>5، 10، 15، 20 مليون جنيه. متحفظ: حجم وهامش البيع قبل المتغيرات -25%، أساسي، ومتفائل: حجم +25%. نفس تكلفة التأسيس والمخزون المدخلين.</p><div class="card tablewrap"><table class="table"><tr><th>رأس المال</th><th>السيناريو</th><th>نتيجة 36 شهر</th><th>أقل نقد</th><th>أكبر فجوة</th><th>أول شهر عجز</th></tr>'+latestMatrix.map(r=>'<tr><td>'+num(r.capital)+'</td><td>'+esc(r.name)+'</td><td>'+num(r.profit36)+'</td><td>'+num(r.minCash)+'</td><td>'+num(r.maxGap)+'</td><td>'+(r.firstGapMonth===null?'—':r.firstGapMonth)+'</td></tr>').join('')+'</table></div></section>';return true;
  }
- if(key==='coverageLab'){const r=coverageStress({obligationMg:mgs(d.obligation),coveredMg:mgs(d.covered),price:cents(d.price),cash:cents(d.cash)}),names={ '1_DAY':'يوم واحد','3_DAYS':'3 أيام','7_DAYS':'7 أيام','FULL':'كل الالتزام'};document.querySelector('#coverage-result').innerHTML='<div class="result"><h3>اختبار افتراضي فقط</h3><p>نسبة الوزن المغطى: '+(r.ratio===null?'لا التزام':r.ratio.toFixed(2)+'%')+' · نقص الغطاء الكلي '+grams(r.coverageGap)+'</p><div class="tablewrap"><table class="table"><tr><th>الضغط</th><th>الوزن المطلوب</th><th>فجوة وزن</th><th>فائض/عجز نقد</th><th>مع سعر +8%</th></tr>'+r.scenarios.map(x=>'<tr><td>'+names[x.period]+' / '+x.pct+'%</td><td>'+grams(x.mg)+'</td><td>'+grams(x.weightGap)+'</td><td>'+money(x.cashSurplus)+'</td><td>'+money(x.priceUp8Surplus)+'</td></tr>').join('')+'</table></div><p>سيناريوهات مستقلة وليست تراكمية. البيع النقدي منفصل عن استرداد الوزن. لا تحتسب ذهب العملاء سيولة، ولا تنشئ التزامات فعلية.</p></div>';return true;}
+ if(key==='coverageLab'){
+  const result=coverageStress({
+   obligationMg:mgs(d.obligation),coveredMg:mgs(d.covered),price:cents(d.price),cash:cents(d.cash),
+  });
+  const names={'1_DAY':'يوم واحد','3_DAYS':'3 أيام','7_DAYS':'7 أيام','FULL':'كل الالتزام'};
+  const ratio=result.ratio===null?'لا التزام':result.ratio.toFixed(2)+'%';
+  const rows=result.scenarios.map(x=>`<tr>
+   <td>${names[x.period]} / ${x.pct}%</td><td>${grams(x.mg)}</td><td>${grams(x.weightGap)}</td>
+   <td>${money(x.cashSurplus)}</td><td>${money(x.priceUp8Surplus)}</td><td>${money(x.priceDown8Surplus)}</td>
+  </tr>`).join('');
+  document.querySelector('#coverage-result').innerHTML=`<div class="result"><h3>اختبار افتراضي فقط</h3>
+   <p>نسبة الوزن المغطى: ${ratio} · نقص الغطاء الكلي ${grams(result.coverageGap)}</p>
+   <div class="tablewrap"><table class="table"><tr>
+    <th>الضغط</th><th>الوزن المطلوب</th><th>فجوة وزن</th><th>فائض/عجز نقد</th>
+    <th>مع ارتفاع السعر 8%</th><th>مع انخفاض السعر 8%</th>
+   </tr>${rows}</table></div>
+   <p>سيناريوهات مستقلة وليست تراكمية. البيع النقدي منفصل عن استرداد الوزن. لا تحتسب ذهب العملاء سيولة، ولا تنشئ التزامات فعلية.</p></div>`;
+  return true;
+ }
  if(key==='stress'){
   const payout=cents(d.payout),free=state.liquidity?.free??0;document.querySelector('#stress-result').innerHTML='<div class="result">'+[1,1.5,2,3,4].map(m=>'<div class="listrow"><span>ضغط × '+m+'</span><strong class="'+(free>=payout*m?'pos':'neg')+'">'+money(free-payout*m)+' EGP</strong></div>').join('')+'<p>فائض/عجز دون افتراض بيع المخزون أو تسهيلات.</p></div>';return true;
  }
