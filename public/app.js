@@ -9,6 +9,8 @@ import {noticeFeed} from './notices.js';
 import {normalizePassport,passportSVG} from './qr.js';
 import {csvReport,compareGold,portfolioDetails,availableReports,reportNames,makeReport,launchRequirements,demoReceipt} from './reports.js';
 const INLINE=globalThis.ORLINE_STANDALONE===true;
+// AbortSignal.timeout is missing before Safari/iOS 16; without this fallback every server request throws and the app shows a false "server unavailable" screen.
+const timeoutSignal=ms=>{if(typeof AbortSignal.timeout==='function')return AbortSignal.timeout(ms);const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal;};
 const KEY='orline-demo-v2';const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 let connected=false,serverMode=false,teamMode=false,teamAvailable=false,state,enterpriseTab='overview',view='home',filter='all',toolsTab='value',adminTab='control',busy=false,activeQuote=null,timer=null;let verificationCache=null,localStorageWritable=true;
 const money=v=>new Intl.NumberFormat('en-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v/100);
@@ -42,7 +44,7 @@ function readLocal(){
 }
 function saveLocal(s){try{localStorage.setItem(KEY,JSON.stringify(s));localStorageWritable=true}catch{localStorageWritable=false}}
 const httpPage=()=>!INLINE&&/^https?:$/.test(location.protocol);
-async function fetchState(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(r.status===401?'انتهت جلسة الفريق؛ أعد تسجيل الدخول':'تعذر تحميل بيانات الخادم');const j=await r.json();if(!j.state||j.mode!=='DEMO')throw Error('استجابة الخادم غير متوافقة');return j.state;}
+async function fetchState(path){const r=await fetch(path,{cache:'no-store',signal:timeoutSignal(6000)});if(!r.ok)throw Error(r.status===401?'انتهت جلسة الفريق؛ أعد تسجيل الدخول':'تعذر تحميل بيانات الخادم');const j=await r.json();if(!j.state||j.mode!=='DEMO')throw Error('استجابة الخادم غير متوافقة');return j.state;}
 const SESSION_MARK='orline-connected-team';
 function rememberedTeam(){try{return sessionStorage.getItem(SESSION_MARK)==='1'}catch{return false}}
 function rememberTeam(v){try{if(v)sessionStorage.setItem(SESSION_MARK,'1');else sessionStorage.removeItem(SESSION_MARK)}catch{}}
@@ -53,8 +55,8 @@ function disconnected(){connected=false;app.innerHTML='<main class="main" style=
 async function init(){
  if(httpPage()){
   serverMode=true;try{
-   const r=await fetch('./api/health',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('الخادم غير متاح');const h=await r.json();if(h.mode!=='DEMO'||h.version!==VERSION)throw Error('إصدار الخادم غير مطابق');teamAvailable=!!h.teamEnabled;
-   const wasTeam=teamMode||rememberedTeam();teamMode=false;if(teamAvailable){const me=await fetch('./api/team/me',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!me.ok&&me.status!==401)throw Error('تعذر التحقق من الجلسة');teamMode=me.ok;if(wasTeam&&!teamMode){sessionExpired();return;}if(teamMode)rememberTeam(true);}else if(wasTeam){sessionExpired();return;}
+   const r=await fetch('./api/health',{cache:'no-store',signal:timeoutSignal(6000)});if(!r.ok)throw Error('الخادم غير متاح');const h=await r.json();if(h.mode!=='DEMO'||h.version!==VERSION)throw Error('إصدار الخادم غير مطابق');teamAvailable=!!h.teamEnabled;
+   const wasTeam=teamMode||rememberedTeam();teamMode=false;if(teamAvailable){const me=await fetch('./api/team/me',{cache:'no-store',signal:timeoutSignal(6000)});if(!me.ok&&me.status!==401)throw Error('تعذر التحقق من الجلسة');teamMode=me.ok;if(wasTeam&&!teamMode){sessionExpired();return;}if(teamMode)rememberTeam(true);}else if(wasTeam){sessionExpired();return;}
    state=await fetchState(teamMode?'./api/team/state':'./api/state');connected=true;
   }catch{closeModal();disconnected();return;}
  }else{serverMode=false;teamMode=false;try{state=viewEnterprise(readLocal());saveLocal(state);connected=true;}catch(e){connected=false;app.innerHTML='<div class="card"><h3>السجل المحلي يحتاج مراجعة</h3><p>'+esc(e.message)+'</p><p>لم يتم إنشاء سجل جديد فوق بياناتك.</p></div>';return;}}
@@ -69,7 +71,7 @@ async function refreshCurrent(){
 async function act(action,payload={}){
  if(!connected)throw Error('أعد الاتصال بالسجل أولاً');if(busy)throw Error('انتظر اكتمال العملية');busy=true;
  try{
- if(serverMode){let r;try{r=await fetch(teamMode?'./api/team/action':'./api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,payload}),signal:AbortSignal.timeout(10000)});}catch{closeModal();disconnected();throw Error('لم يُؤكد تنفيذ العملية؛ أعد الاتصال وراجع السجل قبل تكرارها');}let obj;try{obj=await r.json();}catch{closeModal();disconnected();throw Error('تعذر تأكيد العملية؛ راجع السجل قبل التكرار');}if(!r.ok){if(r.status===401){if(teamMode)sessionExpired();else{closeModal();disconnected();}}throw Error(obj.error||'تعذر تنفيذ العملية');}if(!obj.state)throw Error('تعذر تأكيد العملية؛ حدّث السجل قبل تكرارها');state=obj.state;return obj.result;}
+ if(serverMode){let r;try{r=await fetch(teamMode?'./api/team/action':'./api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,payload}),signal:timeoutSignal(10000)});}catch{closeModal();disconnected();throw Error('لم يُؤكد تنفيذ العملية؛ أعد الاتصال وراجع السجل قبل تكرارها');}let obj;try{obj=await r.json();}catch{closeModal();disconnected();throw Error('تعذر تأكيد العملية؛ راجع السجل قبل التكرار');}if(!r.ok){if(r.status===401){if(teamMode)sessionExpired();else{closeModal();disconnected();}}throw Error(obj.error||'تعذر تنفيذ العملية');}if(!obj.state)throw Error('تعذر تأكيد العملية؛ حدّث السجل قبل تكرارها');state=obj.state;return obj.result;}
  const next=structuredClone(state);const result=operate(next,action,payload);state=viewEnterprise(next);saveLocal(state);return result;
  }finally{busy=false}
 }
@@ -241,7 +243,7 @@ function verification(){
  return '<div class="hero-brand"><h2>ORLINE VERIFY LAB</h2><p>تمرين على رحلة رمز التحقق، لا إثبات هوية</p></div><section class="section"><div class="card"><h3>التحقق التدريبي</h3><p>لا تُدخل رقم هاتف أو بطاقة قومية أو بيانات شخصية. الكود يظهر في صندوق محلي اصطناعي فقط. هذا لا يثبت الهوية ولا يرفع أي صلاحيات.</p>'+(available?'<div class="row"><span class="badge">'+esc(labels[v?.status]||'اضغط تحديث الحالة')+'</span>'+btn('تحديث الحالة','verificationState','secondary small')+'</div>'+ (v?.status==='VERIFIED_DEMO'?'<p class="pos">تم إكمال الاختبار فقط؛ لا يعادل اعتماد KYC.</p>':btn('إنشاء رمز تدريبي','verificationStart','gold full'))+(v?.status==='PENDING'?'<div class="divider"></div>'+(code?'<div class="result"><h3>الصندوق الاصطناعي</h3><p class="metric">'+esc(code)+'</p><p>لا تُرسل الرمز لأي جهة.</p></div>':'<p>إذا فقدت الرمز التدريبي، يمكنك إنشاء رمز جديد بعد المهلة.</p>')+'<form class="form" data-form="verificationConfirm" data-id="'+esc(v.challengeId)+'">'+field('رمز التمرين 6 أرقام','code','text','','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')+'<button class="btn gold">تحقق في المعمل</button></form><p>المحاولات المتبقية: '+v.attemptsRemaining+'</p>':''):'<p>يتوفر هذا التمرين عبر خادم المعمل وحساب عميل أو تاجر مسجل.</p>'+btn('حسابات الفريق','nav','gold','data-target="team"'))+'</div></section>';
 }
 async function verificationRequest(suffix,payload){
- const r=await fetch('./api/team/verification'+suffix,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(6000)}:{cache:'no-store',signal:AbortSignal.timeout(6000)});
+ const r=await fetch('./api/team/verification'+suffix,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:timeoutSignal(6000)}:{cache:'no-store',signal:timeoutSignal(6000)});
  const j=await r.json();if(!r.ok)throw Error(j.error||'تعذر تمرين التحقق');return j;
 }
 function team(){
@@ -521,4 +523,6 @@ actions.academyFlash=b=>{acUI.flashIndex=(acUI.flashIndex||0)+(b.dataset.id==='-
 actions.academyPrint=()=>{if(!acSummary(state.academyProgress).certified)throw Error('أكمل متطلبات التخرج');if(typeof window.print!=='function')throw Error('الطباعة غير متاحة في هذه المعاينة');window.print()};
 actions.deleteFamilyGoal=async b=>{await act('deleteFamilyGoal',{id:b.dataset.id});render()};
 function goldIqPanel(){const h=state.priceHistory||[],last=h.at(-1),prev=h.at(-2),gap=state.price.divergenceBps,spread=(state.price.ask-state.price.bid)*100/state.price.ref;const quality=state.price.paused?'متوقف':gap===undefined?'مصدر تدريبي واحد':gap<=state.limits.maxDivergenceBps?'توافق تجريبي':'خارج الحد';return '<section class="section"><div class="card"><h3>Gold IQ · جودة البيانات</h3><div class="row"><span class="badge '+(state.price.paused?'red':'ok')+'">'+quality+'</span><span class="subtle">محاكاة وليست إشارة شراء</span></div><p>فرق الشراء والبيع '+spread.toFixed(2)+'%' +(prev&&last?' · تغير آخر مرجع '+((last.ref-prev.ref)*100/prev.ref).toFixed(2)+'%':'')+'</p><p>لا توجد بيانات أخبار حية أو درجة توقع للصعود والهبوط.</p></div></section>'}
-init().catch(e=>{app.textContent='تعذر تشغيل ORLINE: '+e.message});
+// Modules are loaded and evaluated: the start-up guard (boot.js) hands over to the app's own error handling.
+globalThis.ORLINE_BOOT?.ready();
+init().catch(e=>{if(globalThis.ORLINE_BOOT)globalThis.ORLINE_BOOT.fail(e&&e.message);else app.textContent='تعذر تشغيل ORLINE: '+e.message});

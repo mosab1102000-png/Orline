@@ -1,0 +1,78 @@
+{
+ "when": "2026-12-31T07:31:43.283Z",
+ "node": "v22.23.5",
+ "chromium": "158.0.8127.88",
+ "passed": 0,
+ "total": 7,
+ "results": [
+  {
+   "name": "app-js-network-failure",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة...",
+   "pass": false,
+   "pageErrors": []
+  },
+  {
+   "name": "core-js-404",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة...",
+   "pass": false,
+   "pageErrors": []
+  },
+  {
+   "name": "module-evaluation-error",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة...",
+   "pass": false,
+   "pageErrors": [
+    "injected evaluation failure"
+   ]
+  },
+  {
+   "name": "syntax-error",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة...",
+   "pass": false,
+   "pageErrors": [
+    "Unexpected token ';'"
+   ]
+  },
+  {
+   "name": "app-js-stalled",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة...",
+   "pass": false,
+   "pageErrors": []
+  },
+  {
+   "name": "standalone-bundle-error",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة...",
+   "pass": false,
+   "pageErrors": [
+    "injected bundle failure"
+   ]
+  },
+  {
+   "name": "no-abortsignal-timeout",
+   "firstScreenSeconds": 25,
+   "outcome": "stuck",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE الاتصال بالخادم غير متاح لا يمكن تحميل سجل الحساب حفاظًا على تطابق الطلبات والذهب، لن يتحول التطبيق تلقائيًا إلى سجل محلي آخر. أعد الاتصال بخادم المعمل ث",
+   "pass": false,
+   "pageErrors": []
+  }
+ ]
+}
