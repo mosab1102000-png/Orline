@@ -1,0 +1,25 @@
+{
+  "environment": "LOCAL_PRIVATE_SYNTHETIC_HTTP_SQLITE",
+  "date": "2026-12-12T10:02:46.474Z",
+  "node": "v24.24.0",
+  "clients": 100,
+  "parallel": 25,
+  "completed": 100,
+  "unexpectedErrors": 0,
+  "errors": [],
+  "measuredRequests": 700,
+  "elapsedMs": 788.3,
+  "requestsPerSecond": 888,
+  "latencyMs": {
+    "p50": 23.7,
+    "p95": 47.4,
+    "max": 73.8
+  },
+  "sharedStockContention": {
+    "requests": 2,
+    "approved": 1,
+    "rejected": 1,
+    "stockRestored": 2
+  },
+  "limitations": "Local single process, isolated synthetic accounts, capped parallelism; not production scalability or mobile network measurement."
+}

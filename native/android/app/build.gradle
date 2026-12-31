@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+// Empty: offline training bundle. Configure a fixed HTTPS origin for connected private lab.
+def labOrigin = (project.findProperty('ORLINE_SERVER_URL') ?: System.getenv('ORLINE_SERVER_URL') ?: '').trim()
+if (labOrigin) {
+    def u = new URI(labOrigin)
+    if (u.scheme != 'https' || !u.host || u.userInfo || u.query || u.fragment || !(u.path in ['', '/'])) {
+        throw new GradleException('ORLINE_SERVER_URL must be an HTTPS origin without path, credentials, query or fragment')
+    }
+    if (!(labOrigin ==~ /https:\/\/[A-Za-z0-9.\-:\[\]]+\/?/)) throw new GradleException('Invalid lab origin')
+}
+android {
+    namespace 'com.orline.demo'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    defaultConfig {
+        applicationId 'com.orline.gold.demo'
+        minSdk 26
+        targetSdk 35
+        versionCode 8
+        versionName '0.8.0'
+        buildConfigField 'String', 'ORLINE_SERVER_URL', '"' + labOrigin + '"'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

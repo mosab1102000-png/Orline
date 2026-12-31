@@ -1,0 +1,48 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> orline-gold-demo@0.3.0 test
+> node --test tests/*.test.mjs
+
+✔ HTTP API, isolated demo session, persisted state and end-to-end physical simulation (1323.793689ms)
+✔ SQLite backup is a consistent new copy and does not overwrite an existing backup (228.075602ms)
+✔ integer pricing respects purity, weight and piastres (1.438257ms)
+✔ quote reserves identified items and expires (4.028851ms)
+✔ overselling is rejected (0.705614ms)
+✔ payment and delivery are idempotent without double stock movements (0.951624ms)
+✔ cancellation returns stock (0.599663ms)
+✔ paused pricing cancels open quotes (5.663264ms)
+✔ buyback requires accepted inspected offer and sufficient simulated cash (0.876031ms)
+✔ expired buyback offer cannot be accepted (0.956551ms)
+✔ external portfolio is information only and never changes vault (2.597275ms)
+✔ daily close requires two distinct names and preserves discrepancy (1.978672ms)
+✔ alerts react to simulated prices (0.328215ms)
+✔ no digital balance issuance or production mode (0.249616ms)
+✔ multi-role procurement: request, supplier responses, independent approval, receipt, QC and settlement (13.643701ms)
+✔ physical sale, owner privacy and accounting, customer advance then revenue recognition (3.416729ms)
+✔ merchant request and gift flow use reserved physical stock and preserve owner (2.199916ms)
+✔ refund maker checker, restores stock and cash exactly once (3.287674ms)
+✔ buyback commitments preserve cash buffer; accepted transaction posts once (2.061357ms)
+✔ item-level count identifies wrong purity, same-weight substitution and independent review (6.038249ms)
+✔ matching count supports reopening without discrepancy (0.869791ms)
+✔ dual simulated sources pause new quotes on divergence (0.924673ms)
+✔ identity and support training records isolated by owner (1.32672ms)
+✔ forecast 36 months, 13 weeks, inventory and balance identity (1.83794ms)
+✔ branch POS belongs to customer, cashier cannot deliver, and courier simulation must dispatch (1.273128ms)
+✔ local OCR reads a synthetic English invoice, when Tesseract is available (227.77642ms)
+✔ standalone preview loads and renders all twenty-two screen modules and enterprise subpanels with a simulated DOM (124.439631ms)
+✔ configured reference data validated for schema, timestamp and conversion; no execution (1.046076ms)
+✔ team HTTP flow uses authentication, shared stock, scoped accounts and distinct staff roles (1028.103688ms)
+✔ QR v2-L exactly matches independent reference matrices, including max length (10.94279ms)
+✔ catalog comparison uses fine gold grams, and buyback gap correctly (0.489007ms)
+✔ CSV preserves unicode and escapes formulas, delimiters, quotes and negative numbers (0.402346ms)
+✔ customer report and receipt cannot expose another account and never contain acquisition cost of inventory (9.075767ms)
+✔ v0.2 migration preserves records, does not enable launch gates (0.586524ms)
+✔ launch exercise requires role separation, hides evidence from customers, and cannot activate gates (2.000434ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1500.974561

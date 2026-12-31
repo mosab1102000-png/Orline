@@ -1,0 +1,66 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> orline-gold-demo@0.4.0 test
+> node --test tests/*.test.mjs
+
+✔ HTTP API, isolated demo session, persisted state and end-to-end physical simulation (1471.780006ms)
+✔ SQLite backup is a consistent new copy and does not overwrite an existing backup (233.62021ms)
+✔ integer pricing respects purity, weight and piastres (1.498599ms)
+✔ quote reserves identified items and expires (3.781941ms)
+✔ overselling is rejected (0.633835ms)
+✔ payment and delivery are idempotent without double stock movements (0.883833ms)
+✔ cancellation returns stock (0.564341ms)
+✔ paused pricing cancels open quotes (0.708749ms)
+✔ buyback requires accepted inspected offer and sufficient simulated cash (0.79589ms)
+✔ expired buyback offer cannot be accepted (0.587295ms)
+✔ external portfolio is information only and never changes vault (0.753996ms)
+✔ daily close requires two distinct names and preserves discrepancy (2.048428ms)
+✔ alerts react to simulated prices (0.27176ms)
+✔ no digital balance issuance or production mode (0.23175ms)
+✔ multi-role procurement: request, supplier responses, independent approval, receipt, QC and settlement (16.195545ms)
+✔ physical sale, owner privacy and accounting, customer advance then revenue recognition (8.220543ms)
+✔ merchant request and gift flow use reserved physical stock and preserve owner (1.536766ms)
+✔ refund maker checker, restores stock and cash exactly once (1.111886ms)
+✔ buyback commitments preserve cash buffer; accepted transaction posts once (1.503757ms)
+✔ item-level count identifies wrong purity, same-weight substitution and independent review (3.732827ms)
+✔ matching count supports reopening without discrepancy (0.861298ms)
+✔ dual simulated sources pause new quotes on divergence (1.215242ms)
+✔ identity and support training records isolated by owner (1.536917ms)
+✔ forecast 36 months, 13 weeks, inventory and balance identity (2.237423ms)
+✔ branch POS belongs to customer, cashier cannot deliver, and courier simulation must dispatch (4.720997ms)
+✔ local OCR reads a synthetic English invoice, when Tesseract is available (228.891266ms)
+✔ standalone preview loads and renders all twenty-two screen modules and enterprise subpanels with a simulated DOM (138.921452ms)
+✔ configured reference data validated for schema, timestamp and conversion; no execution (1.365939ms)
+✔ team HTTP flow uses authentication, shared stock, scoped accounts and distinct staff roles (1266.983184ms)
+✔ QR v2-L exactly matches independent reference matrices, including max length (12.589329ms)
+✔ catalog comparison uses fine gold grams, and buyback gap correctly (0.41762ms)
+✔ CSV preserves unicode and escapes formulas, delimiters, quotes and negative numbers (0.361084ms)
+✔ customer report and receipt cannot expose another account and never contain acquisition cost of inventory (7.394658ms)
+✔ v0.2 migration preserves records, does not enable launch gates (0.301975ms)
+✔ launch exercise requires role separation, hides evidence from customers, and cannot activate gates (3.025612ms)
+✔ standalone preserves v0.3 storage, displays recoverable reservations; refund workflow renders status and hides delivery (61.988882ms)
+✔ malformed stored data is not silently overwritten (5.508124ms)
+✔ HTTP mode disconnected from API never silently falls back to anonymous local demo (13.365539ms)
+✔ pending refund blocks delivery, delivery selection and dispatch; independent rejection reopens fulfillment (18.558147ms)
+✔ dispatched order cannot be refunded until a documented simulated return (5.636677ms)
+✔ all unfulfilled advances remain committed, including orders without refund request (3.323771ms)
+✔ repeat POS payment preserves selected delivery and order channel (2.156871ms)
+✔ cashier may cancel own reservation, freeing allocated physical stock (0.950092ms)
+✔ trade quote expiration and cancellation allow reissue; refund cannot be reverted by repeated acceptance (2.594391ms)
+✔ buyback expiry is explicit, inspection can be refreshed and customer can cancel before acceptance (1.014911ms)
+✔ count prevents fresh financial commitments and requires actual count cash (2.35466ms)
+✔ ledger discrepancy persists count incident and freeze rather than rolling back oversight record (1.153519ms)
+✔ legacy weight closing discrepancy also requires fresh detailed matching count (1.609576ms)
+✔ structural review catches orphaned order allocation and prevents new movement (1.020628ms)
+✔ three-month weekly budget reconciles to cents at weeks 4, 8 and 13 (1.535976ms)
+✔ v0.3 migration preserves paid orders and pending refund without enabling production (0.963553ms)
+✔ multiple mixed sales and refunds keep ledger and serial allocation reconciled (35.864989ms)
+✔ simulated liquidity separates suppliers, buyback payouts and customer advances (2.321049ms)
+ℹ tests 53
+ℹ suites 0
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1633.84969

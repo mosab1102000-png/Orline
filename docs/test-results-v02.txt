@@ -1,0 +1,37 @@
+✔ HTTP API, isolated demo session, persisted state and end-to-end physical simulation (1439.172879ms)
+✔ SQLite backup is a consistent new copy and does not overwrite an existing backup (198.594081ms)
+✔ integer pricing respects purity, weight and piastres (1.590217ms)
+✔ quote reserves identified items and expires (4.285551ms)
+✔ overselling is rejected (0.616279ms)
+✔ payment and delivery are idempotent without double stock movements (1.069472ms)
+✔ cancellation returns stock (0.69658ms)
+✔ paused pricing cancels open quotes (0.739054ms)
+✔ buyback requires accepted inspected offer and sufficient simulated cash (0.846537ms)
+✔ expired buyback offer cannot be accepted (0.563079ms)
+✔ external portfolio is information only and never changes vault (0.751533ms)
+✔ daily close requires two distinct names and preserves discrepancy (2.240157ms)
+✔ alerts react to simulated prices (0.239311ms)
+✔ no digital balance issuance or production mode (0.210627ms)
+✔ multi-role procurement: request, supplier responses, independent approval, receipt, QC and settlement (8.421887ms)
+✔ physical sale, owner privacy and accounting, customer advance then revenue recognition (5.889709ms)
+✔ merchant request and gift flow use reserved physical stock and preserve owner (1.775597ms)
+✔ refund maker checker, restores stock and cash exactly once (1.442755ms)
+✔ buyback commitments preserve cash buffer; accepted transaction posts once (1.546893ms)
+✔ item-level count identifies wrong purity, same-weight substitution and independent review (3.337802ms)
+✔ matching count supports reopening without discrepancy (0.805966ms)
+✔ dual simulated sources pause new quotes on divergence (0.904574ms)
+✔ identity and support training records isolated by owner (1.289053ms)
+✔ forecast 36 months, 13 weeks, inventory and balance identity (1.796699ms)
+✔ branch POS belongs to customer, cashier cannot deliver, and courier simulation must dispatch (1.274832ms)
+✔ local OCR reads a synthetic English invoice, when Tesseract is available (219.892207ms)
+✔ standalone preview loads and renders all eighteen screen modules and enterprise subpanels with a simulated DOM (89.201014ms)
+✔ configured reference data validated for schema, timestamp and conversion; no execution (1.165077ms)
+✔ team HTTP flow uses authentication, shared stock, scoped accounts and distinct staff roles (1126.954309ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1621.467356

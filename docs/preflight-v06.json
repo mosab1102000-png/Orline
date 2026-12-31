@@ -1,0 +1,21 @@
+{
+  "version": "0.6.0",
+  "android": {
+    "java": true,
+    "javac": false,
+    "gradle": false,
+    "sdk35": false
+  },
+  "androidBuildAvailable": false,
+  "ios": {
+    "macOS": false,
+    "xcodebuild": false
+  },
+  "iosBuildAvailable": false,
+  "chromiumExecutable": false,
+  "connectedOriginConfigured": false,
+  "externalProviderStatus": "NOT_CONNECTED",
+  "actualDeviceTests": "NOT_RUN",
+  "signingCredentials": "NOT_INSPECTED_OR_USED",
+  "productionReady": false
+}

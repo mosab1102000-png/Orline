@@ -1,0 +1,16 @@
+{
+  "environment": "DISPOSABLE_LOCAL_DRILL",
+  "status": "PASSED",
+  "backupMs": 66.1,
+  "restoreAndStartupMs": 544,
+  "verified": [
+    "order",
+    "payment intent",
+    "portfolio/passport",
+    "cash",
+    "ledger reconciliation",
+    "session continuity",
+    "academy progress and bookmark"
+  ],
+  "note": "Not a production RTO/RPO guarantee, no real data."
+}
