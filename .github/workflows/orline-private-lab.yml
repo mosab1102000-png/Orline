@@ -44,6 +44,7 @@ jobs:
           path: native/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Android emulator launch smoke (offline demo)
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
@@ -51,24 +52,69 @@ jobs:
           git rev-parse HEAD > evidence/android/commit.txt
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd --force --name orline-api35 --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd orline-api35 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > evidence/android/emulator.log 2>&1 &
-          trap 'adb -s emulator-5554 logcat -d -t 2000 > evidence/android/logcat.txt 2>&1 || true; adb -s emulator-5554 emu kill || true' EXIT
-          timeout 300 adb -s emulator-5554 wait-for-device
-          timeout 300 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
-          adb -s emulator-5554 shell input keyevent 82
-          adb -s emulator-5554 shell getprop ro.build.version.release > evidence/android/os-version.txt
-          adb -s emulator-5554 shell getprop ro.product.model > evidence/android/device-model.txt
-          adb -s emulator-5554 install -r native/android/app/build/outputs/apk/debug/app-debug.apk
-          adb -s emulator-5554 shell am start -W -n com.orline.gold.demo/com.orline.demo.MainActivity | tee evidence/android/launch.txt
+          export ANDROID_USER_HOME="$RUNNER_TEMP/orline-android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_SDK_HOME="$RUNNER_TEMP/orline-sdk-home"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_SDK_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_EMULATOR_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME" > evidence/android/avd-paths.txt
+          timeout --kill-after=10s 240 sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          avd_path="$ANDROID_AVD_HOME/orline-api35.avd"
+          printf 'no\n' | timeout --kill-after=5s 60 avdmanager create avd --force --name orline-api35 --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --path "$avd_path"
+          test -s "$avd_path/config.ini"
+          # avdmanager and emulator versions may use different default INI directories.
+          # The explicitly created device directory must exist before writing its registration.
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/orline-api35.ini"
+          timeout 15 "$ANDROID_HOME/emulator/emulator" -list-avds | tee evidence/android/avd-list.txt
+          grep -Fxq orline-api35 evidence/android/avd-list.txt
+          emu_pid=""
+          cleanup() {
+            local rc=$?
+            trap - EXIT
+            if timeout 5 adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then
+              timeout --kill-after=2s 15 adb -s emulator-5554 logcat -d -t 2000 > evidence/android/logcat.txt 2>&1 || true
+              timeout --kill-after=2s 10 adb -s emulator-5554 emu kill >> evidence/android/cleanup.txt 2>&1 || true
+            else
+              echo 'No connected emulator: skipped logcat and adb kill.' > evidence/android/cleanup.txt
+            fi
+            if [ -n "$emu_pid" ]; then kill "$emu_pid" 2>/dev/null || true; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          "$ANDROID_HOME/emulator/emulator" -avd orline-api35 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > evidence/android/emulator.log 2>&1 &
+          emu_pid=$!
+          # Check for an immediate emulator exit instead of waiting on a nonexistent device.
+          deadline=$((SECONDS + 300))
+          booted=0
+          while (( SECONDS < deadline )); do
+            if ! kill -0 "$emu_pid" 2>/dev/null; then
+              cat evidence/android/emulator.log
+              echo 'Emulator process exited before boot.' >&2
+              exit 1
+            fi
+            if timeout --kill-after=2s 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx 1; then
+              booted=1
+              break
+            fi
+            sleep 3
+          done
+          if (( ! booted )); then
+            tail -n 100 evidence/android/emulator.log
+            echo 'Emulator boot did not complete within five minutes.' >&2
+            exit 1
+          fi
+          timeout 15 adb -s emulator-5554 shell input keyevent 82
+          timeout 15 adb -s emulator-5554 shell getprop ro.build.version.release > evidence/android/os-version.txt
+          timeout 15 adb -s emulator-5554 shell getprop ro.product.model > evidence/android/device-model.txt
+          timeout --kill-after=5s 90 adb -s emulator-5554 install -r native/android/app/build/outputs/apk/debug/app-debug.apk
+          timeout 45 adb -s emulator-5554 shell am start -W -n com.orline.gold.demo/com.orline.demo.MainActivity | tee evidence/android/launch.txt
           grep -q 'Status: ok' evidence/android/launch.txt
           sleep 20
-          adb -s emulator-5554 exec-out screencap -p > evidence/android/home.png
+          timeout 20 adb -s emulator-5554 exec-out screencap -p > evidence/android/home.png
           test -s evidence/android/home.png
-          adb -s emulator-5554 shell pidof com.orline.gold.demo | tee evidence/android/pid.txt
+          timeout 15 adb -s emulator-5554 shell pidof com.orline.gold.demo | tee evidence/android/pid.txt
           test -s evidence/android/pid.txt
-          adb -s emulator-5554 shell uiautomator dump /sdcard/orline-window.xml > evidence/android/ui-dump-status.txt 2>&1 && adb -s emulator-5554 pull /sdcard/orline-window.xml evidence/android/window.xml || true
+          timeout 30 adb -s emulator-5554 shell uiautomator dump /sdcard/orline-window.xml > evidence/android/ui-dump-status.txt 2>&1 && timeout 15 adb -s emulator-5554 pull /sdcard/orline-window.xml evidence/android/window.xml || true
           if [ -s evidence/android/window.xml ] && grep -q 'الرئيسية' evidence/android/window.xml; then
             echo 'Home text detected in Android accessibility hierarchy.' | tee evidence/android/ui-result.txt
           else
