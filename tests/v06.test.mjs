@@ -95,6 +95,26 @@ test('hypothetical coverage stress does not treat gold as cash and separates 1/3
  assert.equal(r.ratio,75);assert.equal(r.coverageGap,250000);assert.equal(r.scenarios[0].payout,73000000);assert.equal(r.scenarios[0].cashSurplus,-3000000);assert.equal(r.scenarios[3].weightGap,250000);
  assert.equal(coverageStress({obligationMg:0,coveredMg:0,price:730000,cash:0}).ratio,null);assert.throws(()=>coverageStress({obligationMg:-1,coveredMg:0,price:730000,cash:0}));
 });
+test('hypothetical coverage stress calculates both price shocks for all study periods', () => {
+ const result = coverageStress({
+  obligationMg: 1000000,
+  coveredMg: 850000,
+  price: 727700,
+  cash: 150000000,
+ });
+
+ assert.equal(result.ratio, 85);
+ assert.equal(result.coverageGap, 150000);
+ assert.deepEqual(result.scenarios.map(s => [
+  s.period, s.mg, s.weightGap, s.cashSurplus, s.priceUp8Surplus, s.priceDown8Surplus,
+ ]), [
+  ['1_DAY', 100000, 0, 77230000, 71408400, 83051600],
+  ['3_DAYS', 250000, 0, -31925000, -46479000, -17371000],
+  ['7_DAYS', 400000, 0, -141080000, -164366400, -117793600],
+  ['FULL', 1000000, 150000, -577700000, -635916000, -519484000],
+ ]);
+});
+
 test('new launch evidence for fieldwork is reviewable but cannot enable operating gates',()=>{
  const s=enterpriseState(T),r=op(s,'readinessSubmit',{key:'fieldwork',ref:'DEMO-FIELDWORK'},mgr);
  op(s,'readinessReview',{id:r.id,decision:'PRACTICE_REVIEWED',note:'مراجعة تدريبية للمراجع'},fin);
