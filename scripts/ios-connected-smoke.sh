@@ -58,10 +58,12 @@ xcodebuild -version > "$EV/xcode.txt"; xcrun simctl list devices | grep "$udid" 
 scenario(){ # name mode wait expect forbid
   local name=$1 mode=$2 wait=$3 expect=$4 forbid=${5:-}
   setmode "$mode"; local t0; t0=$(date '+%Y-%m-%d %H:%M:%S')
-  xcrun simctl launch "$udid" com.orline.gold.demo > "$EV/launch-$name.txt"
+  # App stdout/stderr go straight to host files (debug builds write ORLINE_NATIVE markers to stderr).
+  xcrun simctl launch --terminate-running-process --stdout="$PWD/$EV/stdout-$name.txt" --stderr="$PWD/$EV/stderr-$name.txt" "$udid" com.orline.gold.demo > "$EV/launch-$name.txt"
   sleep "$wait"
   xcrun simctl io "$udid" screenshot "$EV/$name.png" >/dev/null
-  xcrun simctl spawn "$udid" log show --start "$t0" --style compact --predicate 'eventMessage CONTAINS "ORLINE_NATIVE"' > "$EV/markers-$name.txt" 2>&1 || true
+  grep -h "ORLINE_NATIVE" "$EV/stdout-$name.txt" "$EV/stderr-$name.txt" > "$EV/markers-$name.txt" 2>/dev/null || true
+  echo "[$name] $(wc -l < "$EV/markers-$name.txt" | tr -d ' ') marker(s) since $t0"
   local ok=1
   grep -q "$expect" "$EV/markers-$name.txt" || ok=0
   if [ -n "$forbid" ] && grep -q "$forbid" "$EV/markers-$name.txt"; then ok=0; fi

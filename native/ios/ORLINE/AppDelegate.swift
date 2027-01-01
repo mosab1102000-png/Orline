@@ -105,6 +105,7 @@ final class ORLINEViewController: UIViewController, WKNavigationDelegate {
         #if DEBUG
         // Debug-only marker for simulator evidence: event names and status codes only, never URLs, input or page content.
         NSLog("ORLINE_NATIVE %@", event)
+        FileHandle.standardError.write(Data(("ORLINE_NATIVE " + event + "\n").utf8))
         #endif
     }
     private func showRetry(status: Int?) {
