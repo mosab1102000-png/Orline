@@ -12,14 +12,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const shot = name => { try { writeFileSync(join(dir, name + '.png'), execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {timeout: 20000, maxBuffer: 64 << 20})); return name + '.png'; } catch (e) { return 'screenshot failed: ' + e.message; } };
 
 async function target() {
-  for (let i = 0; i < 30; i++) {
+  const seen = [];
+  for (let i = 0; i < 45; i++) {
     try {
       const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      const page = list.find(t => t.type === 'page' && String(t.url).startsWith('https://orline.local'));
-      if (page) return page;
-    } catch {}
+      seen.push(list.map(t => t.type + ' ' + t.url + ' ' + t.title).join(' | ') || '(empty list)');
+      // Pages loaded with loadDataWithBaseURL may report the base URL or a data: URL; take the ORLINE page, else the only page.
+      const pages = list.filter(t => t.type === 'page' && t.webSocketDebuggerUrl);
+      const page = pages.find(t => String(t.url).startsWith('https://orline.local') || String(t.title).includes('ORLINE')) || (pages.length === 1 ? pages[0] : null);
+      if (page) { console.log('DevTools target:', page.type, page.url, page.title); return page; }
+    } catch (e) { seen.push('error: ' + e.message); }
     await sleep(1000);
   }
+  console.log('DevTools targets seen:\n' + [...new Set(seen)].join('\n'));
   throw Error('No ORLINE WebView page exposed over DevTools');
 }
 

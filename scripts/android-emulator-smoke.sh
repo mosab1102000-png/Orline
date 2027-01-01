@@ -9,8 +9,18 @@ S=${ANDROID_SERIAL:-emulator-5554}
 APK=native/android/app/build/outputs/apk/debug/app-debug.apk
 PKG=com.orline.gold.demo
 mkdir -p "$E"
+# Artifacts are the primary evidence; also print results and small screenshot copies into the job log
+# so a reviewer without artifact access can inspect them (decode the base64 between the markers).
+print_evidence() {
+  for f in "$E/cdp-results.json" "$E/device.txt" "$E/process.txt" "$E/devtools-sockets.txt"; do [ -s "$f" ] && { echo "=== $f"; cat "$f"; }; done
+  for f in "$E"/home.png "$E"/retry-screen.png "$E"/step-*.png; do
+    [ -s "$f" ] || continue
+    if command -v convert >/dev/null; then convert "$f" -resize 360x -quality 70 "/tmp/shot.jpg" && { echo "ORLINE_SHOT_BEGIN $(basename "$f" .png)"; base64 -w0 /tmp/shot.jpg; echo; echo "ORLINE_SHOT_END"; }; fi
+  done
+}
 finish() {
   rc=$?
+  print_evidence || true
   timeout 20 adb -s "$S" logcat -d -v time > "$E/logcat.txt" 2>&1 || true
   timeout 20 adb -s "$S" logcat -d -v time -s chromium:* cr_*:* ActivityManager:* AndroidRuntime:* > "$E/logcat-app.txt" 2>&1 || true
   echo "exit=$rc" > "$E/result.txt"
@@ -39,6 +49,7 @@ echo "$pid" > "$E/pid.txt"
 timeout 15 adb -s "$S" shell ps -p "$pid" -o PID,NAME | tee "$E/process.txt"
 timeout 20 adb -s "$S" exec-out screencap -p > "$E/home.png"
 test -s "$E/home.png"
+timeout 15 adb -s "$S" shell cat /proc/net/unix | grep -a devtools_remote | tee "$E/devtools-sockets.txt" || true
 timeout 15 adb -s "$S" forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
 timeout 300 node scripts/android-webview-cdp.mjs "$E" "$S" 9222 | tee "$E/cdp.txt"
 # The process must still be alive after the checks.
