@@ -1,0 +1,123 @@
+{
+ "when": "2027-01-01T17:41:08.872Z",
+ "node": "v22.23.5",
+ "chromium": "158.0.8127.88",
+ "passed": 10,
+ "total": 10,
+ "results": [
+  {
+   "name": "app-js-network-failure",
+   "firstScreenSeconds": 0.2,
+   "outcome": "fallback",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE تعذر إكمال فتح التطبيق تعذر تحميل ملفات التطبيق تحقق من الاتصال بالشبكة ثم أعد المحاولة. لم تُنفذ أي عملية ولم تتغير بياناتك. إعادة المحاولة مرجع فني: ap",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "boot-guard",
+   "pageErrors": []
+  },
+  {
+   "name": "core-js-404",
+   "firstScreenSeconds": 0.1,
+   "outcome": "fallback",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE تعذر إكمال فتح التطبيق تعذر تحميل ملفات التطبيق تحقق من الاتصال بالشبكة ثم أعد المحاولة. لم تُنفذ أي عملية ولم تتغير بياناتك. إعادة المحاولة مرجع فني: ap",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "boot-guard",
+   "pageErrors": []
+  },
+  {
+   "name": "module-evaluation-error",
+   "firstScreenSeconds": 0.1,
+   "outcome": "fallback",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE تعذر إكمال فتح التطبيق تعذر تشغيل واجهة ORLINE قد تكون ملفات التطبيق غير مكتملة أو المتصفح لا يدعم بعض مكوناتها. أعد المحاولة، وإذا تكررت المشكلة حدّث ال",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "boot-guard",
+   "pageErrors": [
+    "injected evaluation failure"
+   ]
+  },
+  {
+   "name": "syntax-error",
+   "firstScreenSeconds": 0.1,
+   "outcome": "fallback",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE تعذر إكمال فتح التطبيق تعذر تشغيل واجهة ORLINE قد تكون ملفات التطبيق غير مكتملة أو المتصفح لا يدعم بعض مكوناتها. أعد المحاولة، وإذا تكررت المشكلة حدّث ال",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "boot-guard",
+   "pageErrors": [
+    "Unexpected token ';'"
+   ]
+  },
+  {
+   "name": "app-js-stalled",
+   "firstScreenSeconds": 15.5,
+   "outcome": "fallback",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE تعذر إكمال فتح التطبيق التحميل يستغرق وقتًا أطول من المعتاد قد يكون الاتصال بطيئًا أو متوقفًا. أعد المحاولة بعد التأكد من الشبكة. إعادة المحاولة",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "boot-guard",
+   "pageErrors": []
+  },
+  {
+   "name": "standalone-bundle-error",
+   "firstScreenSeconds": 0.1,
+   "outcome": "fallback",
+   "splashStillVisible": false,
+   "visibleText": "ORLINE تعذر إكمال فتح التطبيق تعذر تشغيل واجهة ORLINE قد تكون ملفات التطبيق غير مكتملة أو المتصفح لا يدعم بعض مكوناتها. أعد المحاولة، وإذا تكررت المشكلة حدّث ال",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "boot-guard",
+   "pageErrors": [
+    "injected bundle failure"
+   ]
+  },
+  {
+   "name": "no-abortsignal-timeout",
+   "firstScreenSeconds": 0.1,
+   "outcome": "app-ready",
+   "splashStillVisible": false,
+   "visibleText": "الرئيسية من الصعيد إلى الأسواق العالمية 🔔 0 ↻ تحديث نسخة محاكاة · جميع الأسعار والمخزون والطلبات افتراضية. لا تحويلات مالية أو ملكية ذهب حقيقية. سعر جرام الذهب",
+   "errorScreenAfter20s": 0,
+   "pass": true,
+   "pageErrors": []
+  },
+  {
+   "name": "boot-and-app-404",
+   "firstScreenSeconds": 18.5,
+   "outcome": "fallback",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة... لم يكتمل فتح ORLINE تعذر تحميل ملفات الواجهة. تحقق من الاتصال بالشبكة ثم أعد فتح الصفحة. لم تُنفذ أي عملية ولم تتغير بياناتك. إعادة",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "static-html",
+   "pageErrors": []
+  },
+  {
+   "name": "all-assets-offline-after-html",
+   "firstScreenSeconds": 18.5,
+   "outcome": "fallback",
+   "splashStillVisible": true,
+   "visibleText": "ORLINE جاري تجهيز التجربة... لم يكتمل فتح ORLINE تعذر تحميل ملفات الواجهة. تحقق من الاتصال بالشبكة ثم أعد فتح الصفحة. لم تُنفذ أي عملية ولم تتغير بياناتك. إعادة",
+   "afterRetry": "app-ready",
+   "pass": true,
+   "fallbackKind": "static-html",
+   "pageErrors": []
+  },
+  {
+   "name": "healthy-start",
+   "firstScreenSeconds": 0.2,
+   "outcome": "app-ready",
+   "splashStillVisible": false,
+   "visibleText": "الرئيسية من الصعيد إلى الأسواق العالمية 🔔 0 ↻ تحديث نسخة محاكاة · جميع الأسعار والمخزون والطلبات افتراضية. لا تحويلات مالية أو ملكية ذهب حقيقية. سعر جرام الذهب",
+   "errorScreenAfter20s": 0,
+   "pass": true,
+   "pageErrors": []
+  }
+ ]
+}
