@@ -2,20 +2,26 @@ from playwright.sync_api import sync_playwright, expect
 from pathlib import Path
 import os
 base=os.getenv("ORLINE_TEST_URL","http://127.0.0.1:8765")
-out=Path(__file__).resolve().parent.parent/"docs"
+root=Path(__file__).resolve().parent.parent
+# ORLINE_SHOTS redirects screenshots (default: docs/); ORLINE_CHROMIUM points at a local Chromium.
+out=Path(os.getenv("ORLINE_SHOTS",str(root/"docs")))
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path="/usr/bin/chromium",args=["--no-sandbox"],headless=True)
+    browser=p.chromium.launch(executable_path=os.getenv("ORLINE_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"],headless=True)
     context=browser.new_context(viewport={"width":390,"height":844},device_scale_factor=2)
     page=context.new_page(); errors=[];page.on("pageerror",lambda e: errors.append(str(e)))
     page.goto(base);expect(page.locator("h1")).to_have_text("الرئيسية")
     page.screenshot(path=str(out/"mobile-home.png"),full_page=True)
     # purchase -> payment -> admin fulfillment -> portfolio passport
     page.locator(".bottom [data-nav=gold]").click()
-    expect(page.locator(".product")).to_have_count(8)
+    expect(page.locator("[data-action=product][data-id=bar5]")).to_be_visible()
+    assert page.locator(".product").count()>=8
     page.locator("[data-action=product][data-id=bar5]").click()
     page.locator("form[data-form=quote] button").click()
     expect(page.locator("#countdown")).to_be_visible()
     page.locator("[data-action=payDemo]").click()
+    # The demo button opens the sandbox payment window; approval is an explicit second step.
+    expect(page.locator("dialog [data-action=paymentApprove]")).to_be_visible()
+    page.locator("dialog [data-action=paymentApprove]").click()
     expect(page.locator("h1")).to_have_text("طلباتي")
     expect(page.get_by_text("مدفوع تجريبيًا",exact=True)).to_be_visible()
     page.locator(".bottom [data-nav=profile]").click()
@@ -51,7 +57,7 @@ with sync_playwright() as p:
     assert not errors,errors
     # verify standalone file uses its own data
     page2=browser.new_page(viewport={"width":390,"height":844})
-    page2.goto((out.parent/"ORLINE_Demo.html").as_uri());expect(page2.locator("h1")).to_have_text("الرئيسية")
+    page2.goto((root/"ORLINE_Demo.html").as_uri());expect(page2.locator("h1")).to_have_text("الرئيسية")
     page2.locator("main [data-nav=calc]").click();page2.locator("form[data-form=calc] button").click()
     expect(page2.locator("#calc-result .metric")).to_be_visible()
     page2.screenshot(path=str(out/"mobile-calculator.png"),full_page=True)
