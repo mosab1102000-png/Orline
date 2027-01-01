@@ -47,11 +47,20 @@ async function waitFor(expression, ms = 20000) {
 const h1 = `document.querySelector('h1')?.textContent`;
 const click = sel => evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw Error('missing '+${JSON.stringify(sel)});e.click();return true})()`);
 
+// Small JPEG of the WebView content printed to the job log for reviewers without artifact access
+// (full-screen PNGs from adb stay in the artifact).
+async function logShot(name) {
+  try {
+    const r = await send('Page.captureScreenshot', {format: 'jpeg', quality: 45});
+    if (r.result?.data) console.log('ORLINE_SHOT_BEGIN ' + name + '\n' + r.result.data + '\nORLINE_SHOT_END');
+  } catch {}
+}
 const results = [];
 async function step(name, fn) {
   const row = {name};
   try { row.detail = await fn(); row.pass = true; } catch (e) { row.pass = false; row.error = e.message; }
   row.screenshot = shot('step-' + String(results.length + 1).padStart(2, '0') + '-' + name);
+  await logShot(name);
   results.push(row);
   console.log((row.pass ? 'PASS ' : 'FAIL ') + name + (row.error ? ' — ' + row.error : ''));
 }
@@ -87,7 +96,7 @@ await step('offline-demo-purchase', async () => {
 await step('retry-from-guard-screen', async () => {
   await evaluate(`window.ORLINE_BOOT.fail('emulator-retry-test'),true`);
   const shown = await waitFor(`document.querySelector('#orline-boot-retry')?.textContent`);
-  shot('retry-screen');
+  shot('retry-screen'); await logShot('retry-screen');
   await click('#orline-boot-retry');
   await sleep(1500);
   await waitFor(`${h1}==='الرئيسية'`, 30000);
