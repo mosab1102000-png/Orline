@@ -62,6 +62,10 @@ test('v0.7 and legacy reading records survive without granting new curriculum cr
 test('Arabic normalized search finds local heritage, costs and purity; unrelated query returns zero',()=>{
  assert.ok(acSearch('ابيدوس').some(l=>l.id==='sohag-2'));
  assert.ok(acSearch('المصنعية').some(l=>l.id==='cost-1'));assert.ok(acSearch('الخالص عيار').length>0);assert.equal(acSearch('zzzznonexistent999').length,0);
+ // Common spelling variants match the same lessons: taa marbuta/haa, hamza seats, alef wasla.
+ for(const [a,b] of [['القيمة','القيمه'],['سبيكة','سبيكه'],['الفاتورة','الفاتوره'],['مسؤولية','مسئولية'],['الذهب','ٱلذهب']]){
+  const x=acSearch(a).map(l=>l.id),y=acSearch(b).map(l=>l.id);assert.ok(x.length>0,a);assert.deepEqual(y,x,a+' / '+b);
+ }
 });
 test('five learning labs match the documented examples and reject invalid input',()=>{
  assert.equal(ACADEMY_LABS.length,5);const calc=(id,fields)=>Object.fromEntries(acCalculate(id,fields).map(([t,v])=>[t,v]));
