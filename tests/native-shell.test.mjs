@@ -16,3 +16,10 @@ test('iOS shell: inspector and native markers are debug-only and never log URLs 
  assert.match(debugBlocks,/isInspectable = true/);assert.doesNotMatch(swift.replace(/#if DEBUG[\s\S]*?#endif/g,''),/isInspectable|NSLog/);
  for(const m of swift.matchAll(/trace\("([^"]*)"\)/g))assert.doesNotMatch(m[1],/url|request|absoluteString|\\\((?!http\.statusCode|e\.domain|e\.code|lastStatus)/i,m[1]);
 });
+
+test('iOS project: DEBUG compilation condition only in the Debug configuration',async()=>{
+ const pbx=await readFile(new URL('../native/ios/ORLINE.xcodeproj/project.pbxproj',import.meta.url),'utf8');
+ const cfg=name=>pbx.split('\n').filter(l=>l.includes('isa = XCBuildConfiguration')&&l.includes('name = '+name+';')).join('\n');
+ assert.match(cfg('Debug'),/SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;/);
+ assert.doesNotMatch(cfg('Release'),/SWIFT_ACTIVE_COMPILATION_CONDITIONS/);
+});
