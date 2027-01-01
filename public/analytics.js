@@ -78,9 +78,17 @@ export function coverageStress(p){
  const check=(x,min,max,label)=>{if(!Number.isSafeInteger(x)||x<min||x>max)throw Error(label+' غير صالح');return x;};
  const obligation=check(p.obligationMg,0,1e10,'التزام'),cover=check(p.coveredMg,0,1e10,'غطاء'),price=check(p.price,1,1e8,'سعر'),cash=check(p.cash,0,1e12,'نقد حر');
  const ratio=obligation?cover/obligation*100:null;
+ const higherPrice=Math.round(price*108/100);
+ const lowerPrice=Math.round(price*92/100);
  const scenarios=[['1_DAY',10],['3_DAYS',25],['7_DAYS',40],['FULL',100]].map(([period,pct])=>{
-  const mg=Math.round(obligation*pct/100),payout=metalValue(mg,1000000,price),stressed=metalValue(mg,1000000,Math.round(price*1.08));
-  return {period,pct,mg,payout,weightGap:Math.max(0,mg-cover),cashSurplus:cash-payout,priceUp8Surplus:cash-stressed};
+  const mg=Math.round(obligation*pct/100);
+  const payout=metalValue(mg,1000000,price);
+  return {
+   period,pct,mg,payout,weightGap:Math.max(0,mg-cover),
+   cashSurplus:cash-payout,
+   priceUp8Surplus:cash-metalValue(mg,1000000,higherPrice),
+   priceDown8Surplus:cash-metalValue(mg,1000000,lowerPrice),
+  };
  });
  return {ratio,coverageGap:Math.max(0,obligation-cover),scenarios};
 }
