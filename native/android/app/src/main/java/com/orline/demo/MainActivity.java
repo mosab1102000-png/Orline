@@ -1,6 +1,7 @@
 package com.orline.demo;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.net.Uri;
@@ -8,6 +9,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
@@ -24,7 +26,14 @@ public class MainActivity extends Activity {
             u.getHost() != null && u.getHost().equalsIgnoreCase(labOrigin.getHost()) &&
             port(u) == port(labOrigin) && u.getUserInfo() == null;
     }
+    private static final String OFFLINE_BASE = "https://orline.local/";
     private void loadLab() { web.loadUrl(labOrigin.toString()); }
+    private void loadOffline() throws java.io.IOException {
+        try (InputStream in=getAssets().open("ORLINE_Demo.html");ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+            byte[] buf=new byte[8192];int n;while((n=in.read(buf))>=0)out.write(buf,0,n);
+            web.loadDataWithBaseURL(OFFLINE_BASE,out.toString(StandardCharsets.UTF_8.name()),"text/html","UTF-8",null);
+        }
+    }
     private void showRetry() {
         if (retryShowing || isFinishing()) return; retryShowing = true;
         new AlertDialog.Builder(this).setTitle("ORLINE — الاتصال غير متاح")
@@ -44,6 +53,8 @@ public class MainActivity extends Activity {
                     !(labOrigin.getPath()==null || labOrigin.getPath().isEmpty() || "/".equals(labOrigin.getPath())))
                     throw new IllegalArgumentException("Invalid private lab HTTPS origin");
             }
+            // DevTools only for debuggable (debug) builds: lets CI drive the emulator smoke test.
+            if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
             web = new WebView(this);
             web.setBackgroundColor(Color.rgb(14,16,20));
             WebSettings settings=web.getSettings();
@@ -55,18 +66,25 @@ public class MainActivity extends Activity {
             settings.setBlockNetworkLoads(!connected);
             web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    Uri u=request.getUrl();return connected ? !sameOrigin(u) : !"https://orline.local/".equals(u.toString());
+                    Uri u=request.getUrl();
+                    if (connected) return !sameOrigin(u);
+                    // Offline: the page's own base URL (e.g. the static "reopen" link) reloads the bundled file;
+                    // a real network load would fail because network loads are blocked.
+                    if (request.isForMainFrame() && OFFLINE_BASE.equals(u.toString())) {
+                        try { loadOffline(); } catch (java.io.IOException e) { /* keep current page */ }
+                    }
+                    return true;
                 }
                 @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                     if(connected && req.isForMainFrame())showRetry();
                 }
+                @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+                    if(connected && req.isForMainFrame() && res.getStatusCode()>=400)showRetry();
+                }
             });
             setContentView(web);
             if (connected) loadLab();
-            else try (InputStream in=getAssets().open("ORLINE_Demo.html");ByteArrayOutputStream out=new ByteArrayOutputStream()) {
-                byte[] buf=new byte[8192];int n;while((n=in.read(buf))>=0)out.write(buf,0,n);
-                web.loadDataWithBaseURL("https://orline.local/",out.toString(StandardCharsets.UTF_8.name()),"text/html","UTF-8",null);
-            }
+            else loadOffline();
         } catch(Exception e) {
             TextView failure=new TextView(this);failure.setText("ORLINE — تعذر تشغيل إعداد المعمل");failure.setTextColor(Color.WHITE);setContentView(failure);
         }

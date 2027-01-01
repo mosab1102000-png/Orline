@@ -2,6 +2,12 @@
 name: ORLINE private lab builds
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: Native targets to build and launch (tests always run)
+        type: choice
+        options: [all, android, ios]
+        default: all
 permissions:
   contents: read
 jobs:
@@ -17,9 +23,10 @@ jobs:
       - run: npm test
       - run: node scripts/load-lab.mjs 100
   android-debug:
+    if: ${{ inputs.targets != 'ios' }}
     runs-on: ubuntu-24.04
     needs: tests
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,84 +50,40 @@ jobs:
           name: orline-debug-apk
           path: native/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-      - name: Android emulator launch smoke (offline demo)
-        timeout-minutes: 15
-        shell: bash
+      - name: Record APK checksum
         run: |
-          set -euo pipefail
           mkdir -p evidence/android
-          git rev-parse HEAD > evidence/android/commit.txt
-          test -c /dev/kvm
-          sudo chmod a+rw /dev/kvm
-          export ANDROID_USER_HOME="$RUNNER_TEMP/orline-android-user"
-          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          export ANDROID_SDK_HOME="$RUNNER_TEMP/orline-sdk-home"
-          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_SDK_HOME"
-          printf 'ANDROID_USER_HOME=%s\nANDROID_EMULATOR_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME" > evidence/android/avd-paths.txt
-          timeout --kill-after=10s 240 sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
-          avd_path="$ANDROID_AVD_HOME/orline-api35.avd"
-          printf 'no\n' | timeout --kill-after=5s 60 avdmanager create avd --force --name orline-api35 --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --path "$avd_path"
-          test -s "$avd_path/config.ini"
-          # avdmanager and emulator versions may use different default INI directories.
-          # The explicitly created device directory must exist before writing its registration.
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/orline-api35.ini"
-          timeout 15 "$ANDROID_HOME/emulator/emulator" -list-avds | tee evidence/android/avd-list.txt
-          grep -Fxq orline-api35 evidence/android/avd-list.txt
-          emu_pid=""
-          cleanup() {
-            local rc=$?
-            trap - EXIT
-            if timeout 5 adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then
-              timeout --kill-after=2s 15 adb -s emulator-5554 logcat -d -t 2000 > evidence/android/logcat.txt 2>&1 || true
-              timeout --kill-after=2s 10 adb -s emulator-5554 emu kill >> evidence/android/cleanup.txt 2>&1 || true
-            else
-              echo 'No connected emulator: skipped logcat and adb kill.' > evidence/android/cleanup.txt
-            fi
-            if [ -n "$emu_pid" ]; then kill "$emu_pid" 2>/dev/null || true; fi
-            exit "$rc"
-          }
-          trap cleanup EXIT
-          "$ANDROID_HOME/emulator/emulator" -avd orline-api35 -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > evidence/android/emulator.log 2>&1 &
-          emu_pid=$!
-          # Check for an immediate emulator exit instead of waiting on a nonexistent device.
-          deadline=$((SECONDS + 300))
-          booted=0
-          while (( SECONDS < deadline )); do
-            if ! kill -0 "$emu_pid" 2>/dev/null; then
-              cat evidence/android/emulator.log
-              echo 'Emulator process exited before boot.' >&2
-              exit 1
-            fi
-            if timeout --kill-after=2s 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx 1; then
-              booted=1
-              break
-            fi
-            sleep 3
-          done
-          if (( ! booted )); then
-            tail -n 100 evidence/android/emulator.log
-            echo 'Emulator boot did not complete within five minutes.' >&2
-            exit 1
-          fi
-          timeout 15 adb -s emulator-5554 shell input keyevent 82
-          timeout 15 adb -s emulator-5554 shell getprop ro.build.version.release > evidence/android/os-version.txt
-          timeout 15 adb -s emulator-5554 shell getprop ro.product.model > evidence/android/device-model.txt
-          timeout --kill-after=5s 90 adb -s emulator-5554 install -r native/android/app/build/outputs/apk/debug/app-debug.apk
-          timeout 45 adb -s emulator-5554 shell am start -W -n com.orline.gold.demo/com.orline.demo.MainActivity | tee evidence/android/launch.txt
-          grep -q 'Status: ok' evidence/android/launch.txt
-          sleep 20
-          timeout 20 adb -s emulator-5554 exec-out screencap -p > evidence/android/home.png
-          test -s evidence/android/home.png
-          timeout 15 adb -s emulator-5554 shell pidof com.orline.gold.demo | tee evidence/android/pid.txt
-          test -s evidence/android/pid.txt
-          timeout 30 adb -s emulator-5554 shell uiautomator dump /sdcard/orline-window.xml > evidence/android/ui-dump-status.txt 2>&1 && timeout 15 adb -s emulator-5554 pull /sdcard/orline-window.xml evidence/android/window.xml || true
-          if [ -s evidence/android/window.xml ] && grep -q 'الرئيسية' evidence/android/window.xml; then
-            echo 'Home text detected in Android accessibility hierarchy.' | tee evidence/android/ui-result.txt
-          else
-            echo 'Home UI not automatically verified; inspect the screenshot.' | tee evidence/android/ui-result.txt
-          fi
-          echo 'App launched and process alive; screenshot captured. No transaction or connected-server assertions.' > evidence/android/scope.txt
+          sha256sum native/android/app/build/outputs/apk/debug/app-debug.apk | tee evidence/android/apk-sha256-build.txt
+      # Run #3: hand-made AVD failed in avdmanager ("AVD not created" / null) before any boot.
+      # Use the maintained emulator runner, which creates the AVD, waits for boot and shuts down.
+      # Run #4 (53118125805): AVD created, then the emulator stopped with
+      # "Not enough space to create userdata partition. Available: 6983.52 MB, need 7372.80 MB".
+      - name: Free runner disk space for the emulator
+        run: |
+          df -h / | tee evidence/android/disk-before.txt
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h / | tee evidence/android/disk-after.txt
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm | tee evidence/android/kvm.txt
+      - name: Android emulator launch, navigation and retry smoke (offline demo)
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: orline-api35
+          force-avd-creation: true
+          disk-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash scripts/android-emulator-smoke.sh
       - name: Save Android simulator evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -129,6 +92,7 @@ jobs:
           path: evidence/android/
           if-no-files-found: ignore
   ios-simulator:
+    if: ${{ inputs.targets != 'android' }}
     runs-on: macos-latest
     needs: tests
     timeout-minutes: 25
