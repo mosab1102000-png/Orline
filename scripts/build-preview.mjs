@@ -18,6 +18,8 @@ for(const [n,m] of [['icon.svg','image/svg+xml'],['bar.svg','image/svg+xml'],['c
 let html=await read('index.html');
 const css=(await read('style.css')).replace('url(brand.jpg)','url('+images['brand.jpg']+')');
 html=html.replace(/<link rel="manifest"[^>]+>/,'').replace(/<link rel="apple-touch-icon"[^>]+>/,'').replace(/<link rel="icon"[^>]+>/,'').replace(/<link rel="stylesheet"[^>]+>/,'<style>'+css+'</style>');
+const boot=await read('boot.js');if(boot.includes('</script'))throw Error('boot.js cannot be inlined');
+html=html.replace('<script src="./boot.js"></script>',()=>'<script>'+boot+'</script>');
 html=html.replace('<script type="module" src="./app.js"></script>',()=>'<script type="module">globalThis.ORLINE_STANDALONE=true;globalThis.ORLINE_ASSETS='+JSON.stringify(images)+';\n'+academyBundle+'\n'+core+'\n'+notices+'\n'+analytics+'\n'+controls+'\n'+enterprise+'\n'+qr+'\n'+reports+'\n'+app+'\n</script>');
 await fs.writeFile(new URL('../ORLINE_Demo.html',import.meta.url),html);
 console.log('Built ORLINE_Demo.html');
