@@ -136,7 +136,7 @@ function acProgressAction(s,action,p,now,actor){
  return result||{target,ok:true};
 }
 function acSearch(q,lessons=ACADEMY_LESSONS){
- const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي');
+ const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[ؤئ]/g,'ء');
  const words=normalize(q).trim().split(/\s+/).filter(Boolean).slice(0,12);
  return lessons.filter(l=>{const text=normalize([l.title,l.objective,acModule(l.moduleId)?.title,...l.sections.flat(),...l.terms.flat()].join(' '));return words.every(w=>text.includes(w));});
 }
