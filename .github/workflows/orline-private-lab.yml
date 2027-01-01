@@ -56,6 +56,13 @@ jobs:
           sha256sum native/android/app/build/outputs/apk/debug/app-debug.apk | tee evidence/android/apk-sha256-build.txt
       # Run #3: hand-made AVD failed in avdmanager ("AVD not created" / null) before any boot.
       # Use the maintained emulator runner, which creates the AVD, waits for boot and shuts down.
+      # Run #4 (53118125805): AVD created, then the emulator stopped with
+      # "Not enough space to create userdata partition. Available: 6983.52 MB, need 7372.80 MB".
+      - name: Free runner disk space for the emulator
+        run: |
+          df -h / | tee evidence/android/disk-before.txt
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h / | tee evidence/android/disk-after.txt
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -72,6 +79,7 @@ jobs:
           profile: pixel_6
           avd-name: orline-api35
           force-avd-creation: true
+          disk-size: 4096M
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
