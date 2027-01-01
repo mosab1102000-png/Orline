@@ -124,3 +124,17 @@ test('the guard is wired into the page, the service worker, the app and the stan
   assert.ok(guard > 0 && guard < mod, 'standalone bundle inlines the guard before the module');
   for (const f of ['native/android/app/src/main/assets/ORLINE_Demo.html', 'native/ios/ORLINE/ORLINE_Demo.html']) assert.equal(await read(f), demo, f + ' matches the built preview');
 });
+
+test('the page carries its own HTML/CSS fallback for when boot.js itself cannot load', async () => {
+  const html = await read('public/index.html');
+  const app = html.slice(html.indexOf('<div id="app">'), html.indexOf('<noscript>'));
+  assert.match(app, /<div id="orline-static-fallback">[\s\S]*<a href="">إعادة فتح الصفحة<\/a><\/div>/, 'reopen link works without JavaScript and sits inside #app, so any render removes it');
+  // Inline CSS (allowed by style-src 'unsafe-inline'; style.css may be missing too) keeps it hidden until after the JS guard watchdog.
+  const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(css, /#orline-static-fallback\{visibility:hidden;animation:orline-static-fallback 0s linear (\d+)s forwards/);
+  const delay = Number(css.match(/orline-static-fallback 0s linear (\d+)s/)[1]);
+  assert.ok(delay > 15, 'static fallback waits longer than the 15 s boot.js watchdog');
+  assert.match(css, /@keyframes orline-static-fallback\{to\{visibility:visible\}\}/);
+  const demo = await read('ORLINE_Demo.html');
+  assert.match(demo, /id="orline-static-fallback"/, 'standalone bundle keeps the fallback');
+});

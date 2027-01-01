@@ -34,6 +34,20 @@ node scripts/startup-failure-lab.mjs out/  # يحتاج Playwright + Chromium م
 
 السجلات الكاملة: `docs/evidence/startup/lab-before.json` و`lab-after.json`، واللقطات في نفس المجلد.
 
+## الجولة الثانية — غياب الحارس نفسه (ملاحظة مراجعة PR #3)
+المراجعة لاحظت أن `boot.js` ملف خارجي: لو فشل هو و`app.js` معًا (والـJavaScript مفعّل، فـ`noscript` لا يعمل) لا يوجد أي بديل مرئي.
+
+**الإصلاح:** بديل HTML/CSS داخل `#app` في `index.html` نفسه (`#orline-static-fallback`)، مخفي بـ`visibility:hidden` ويظهر بعد 18 ثانية عبر `@keyframes` (أطول من مؤقت الحارس 15 ث)، فيه رابط `<a href="">إعادة فتح الصفحة</a>` يعمل بدون JavaScript. CSS مضمّن في `<style>` (مسموح بـ`style-src 'unsafe-inline'`) فيعمل حتى لو فشل `style.css`. لا سكربت مضمّن؛ CSP لم يتغير. أي رسم للتطبيق أو للحارس يستبدل محتوى `#app` فيختفي البديل تلقائيًا.
+
+| الحالة | قبل (`e0cfa7a`) | بعد |
+|---|---|---|
+| `boot.js` و`app.js` يرجعان 404 | ❌ عالق بعد 25 ث | ✅ البديل يظهر عند 18.4 ث، وإعادة الفتح تفتح «الرئيسية» |
+| انقطاع بعد HTML: `boot.js` و`app.js` و`style.css` | ❌ عالق | ✅ نفس النتيجة |
+| تشغيل طبيعي، مع انتظار 20 ث إضافية | ✅ | ✅ لا يظهر أي بديل خطأ |
+| المجموع (10 حالات) | 8/10 | 10/10 |
+
+السجلات: `docs/evidence/startup/lab-round2-before.json` و`lab-round2-after.json` واللقطات `round2-*`.
+
 ## ما لم يُختبر
 - الاختبار تم على Chromium headless (Linux) فقط. لم يُختبر Safari iOS ولا Android Chrome/WebView على جهاز حقيقي أو محاكٍ؛ يحتاج ذلك macOS/Xcode أو Android SDK 35 (غير متاحين في بيئة المراجعة، انظر `release:preflight`) أو أجهزة فعلية.
 - حالة «متصفح لا يدعم الوحدات» مختبرة باختبار وحدة فقط.

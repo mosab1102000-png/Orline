@@ -16,8 +16,8 @@ try { ({chromium} = require('playwright')); } catch { console.error('Playwright 
 
 const shots = process.argv[2] || null;
 if (shots) await mkdir(shots, {recursive: true});
-const FALLBACK_WAIT = 25000; // must exceed the boot watchdog
-const retryButton = '#orline-boot-retry';
+const FALLBACK_WAIT = 25000; // must exceed the boot watchdog (15 s) and the static HTML fallback delay (18 s)
+const retryButton = '#orline-boot-retry, #orline-static-fallback a';
 const READY = 'h1:text("الرئيسية")';
 
 const dir = await mkdtemp(join(tmpdir(), 'orline-startup-'));
@@ -57,7 +57,13 @@ async function scenario(name, setup, opts = {}) {
       row.afterRetry = await page.waitForSelector(READY, {timeout: 15000}).then(() => 'app-ready').catch(() => 'not-recovered');
       if (shots) await page.screenshot({path: join(shots, name + '-2-after-retry.png')});
     }
-    row.pass = opts.expectReadyWithoutRetry ? outcome === 'app-ready' : outcome === 'fallback' && row.afterRetry === 'app-ready';
+    if (opts.expectReadyWithoutRetry) {
+      // Stay past both fallback delays: a healthy start must never show an error screen.
+      await page.waitForTimeout(20000);
+      row.errorScreenAfter20s = await page.locator(retryButton).count();
+      row.pass = outcome === 'app-ready' && row.errorScreenAfter20s === 0;
+    } else row.pass = outcome === 'fallback' && row.afterRetry === 'app-ready';
+    row.fallbackKind = outcome === 'fallback' ? (row.visibleText.includes('مرجع فني') || row.visibleText.includes('تعذر إكمال فتح التطبيق') ? 'boot-guard' : 'static-html') : undefined;
   } catch (e) {
     row.outcome = 'error'; row.error = String(e.message || e); row.pass = false;
   }
@@ -103,6 +109,17 @@ await scenario('standalone-bundle-error', async (page, ctl) => {
 await scenario('no-abortsignal-timeout', async page => {
   await page.addInitScript(() => { delete AbortSignal.timeout; });
 }, {expectReadyWithoutRetry: true});
+
+// 8. The guard itself never arrives: boot.js and app.js both 404 (service worker not involved: fresh context).
+await scenario('boot-and-app-404', async (page, ctl) => {
+  await page.route(/\/(boot|app)\.js(\?.*)?$/, r => ctl.broken ? r.fulfill({status: 404, body: 'not found'}) : r.continue());
+});
+// 9. Network drops right after the HTML: boot.js, app.js and style.css all fail.
+await scenario('all-assets-offline-after-html', async (page, ctl) => {
+  await page.route(/\/(boot\.js|app\.js|style\.css)(\?.*)?$/, r => ctl.broken ? r.abort('internetdisconnected') : r.continue());
+});
+// 10. Normal start: no error screen at any point, including after the fallback delays.
+await scenario('healthy-start', async () => {}, {expectReadyWithoutRetry: true});
 
 await browser.close();
 server.kill();
