@@ -14,7 +14,7 @@ test('catalog covers 0.25–100 g and quote retains exact source price breakdown
  assert.equal(view.catalog.find(p=>p.id==='bar100').available,0);
  const q=op(s,'quote',{productId:'bar05',qty:1}),original=q.total,snap=structuredClone(q.priceSnapshot);
  assert.equal(q.breakdown.metal+q.breakdown.premium,q.total);
- op(s,'simulatePrice',{ref:750000,paused:false},mgr,1000);
+ const ref=op(s,'policyPropose',{kind:'REFERENCE',ref:750000,note:'تحديث المرجع'},mgr,1000);op(s,'policyReview',{id:ref.id,decision:'APPROVED',note:'اعتماد تدريبي'},fin,1000);assert.equal(s.price.ref,750000);
  assert.deepEqual(q.priceSnapshot,snap);assert.equal(q.total,original);
  const order=sandboxPay(s,q.id,ca,T+2000);assert.equal(order.total,original);
 });
