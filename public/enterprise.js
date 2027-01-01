@@ -2,7 +2,7 @@ import {acProgressAction} from './academy-engine.js';
 import {initialState,snapshot,dispatch,portfolioSummary,metalValue,fineMg,products,uid,VERSION,expire,defaultPricePolicy,applyPricePolicy} from './core.js';
 import {researchMetrics,cairoDay} from './analytics.js';
 import {launchRequirements} from './reports.js';
-import {integerControl,reconcileGateway} from './controls.js';
+import {integerControl,reconcileGateway,quoteIntent} from './controls.js';
 import {noticeFeed} from './notices.js';
 // All records are training data, not real gold, payments, identity verification or regulatory approval.
 const eMust=(v,msg)=>{if(!v)throw new Error(msg)};
@@ -166,7 +166,7 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
   // Self-service reservations: a retried request returns the same quote, and one account cannot hold most of the stock.
   const requestId=p.requestId==null?null:eTxt(p.requestId,64);
   eMust(requestId===null||/^[A-Za-z0-9-]{8,64}$/.test(requestId),'معرّف الطلب غير صالح');
-  if(requestId){const same=s.quotes.find(x=>x.ownerId===actor.id&&x.requestId===requestId);if(same){eMust(same.productId===p.productId&&same.qty===Number(p.qty),'معرّف الطلب مستخدم لطلب مختلف');return same;}}
+  if(requestId){const same=s.quotes.find(x=>x.ownerId===actor.id&&x.requestId===requestId);if(same){eMust(same.requestIntent?same.requestIntent===quoteIntent(action,p):same.productId===p.productId&&same.qty===Number(p.qty),'معرّف الطلب مستخدم لطلب مختلف');return same;}}
   const open=s.quotes.filter(x=>x.ownerId===actor.id&&x.status==='OPEN'&&now<x.expiresAt&&!['POS_DEMO','B2B_DEMO'].includes(x.channel)).length;
   eMust(open<(s.limits.maxOpenQuotes??MAX_OPEN_QUOTES),'لديك حجوزات مفتوحة كثيرة؛ أكمل أو ألغِ حجزًا قبل طلب جديد');
  }
@@ -449,7 +449,7 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  for(const k of ['quotes','orders','buybacks','portfolio','alerts','goals','tickets']){
   for(const x of s[k])if(!beforeIds.has(x.id)&&!x.ownerId)x.ownerId=actor.id;
  }
- if(['quote','giftQuote'].includes(action)&&actor.role!=='demo'&&p.requestId!=null)r.requestId=eTxt(p.requestId,64);
+ if(['quote','giftQuote'].includes(action)&&actor.role!=='demo'&&p.requestId!=null){r.requestId=eTxt(p.requestId,64);r.requestIntent=quoteIntent(action,p);}
  for(const o of s.orders)if(!beforeOrders.has(o.id)){
   const q=s.quotes.find(x=>x.id===o.quoteId);o.ownerId=q?.ownerId||actor.id;if(q?.gift)o.gift=structuredClone(q.gift);o.deliveryMode??='PICKUP';o.channel??=q?.channel||'APP_DEMO';o.refundStatus??=null;
   ePost(s,'CUSTOMER_PAYMENT',o.id,[['cash',o.total,0],['customerAdvance',0,o.total]],now,actor);
