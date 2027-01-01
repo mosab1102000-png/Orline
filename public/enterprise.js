@@ -10,6 +10,7 @@ const eInt=(v,min,max,label)=>{eMust(Number.isSafeInteger(v)&&v>=min&&v<=max,lab
 const eTxt=(v,max=120)=>String(v??'').trim().slice(0,max);
 const eId=prefix=>prefix+'-'+uid().replace(/-/g,'').slice(0,12).toUpperCase();
 const eLocal={id:'demo',role:'demo',name:'مستخدم المحاكاة'};
+const MAX_OPEN_QUOTES=3;
 export const roleNames={demo:'محاكاة حرة',cashier:'كاشير الفرع',customer:'عميل',merchant:'تاجر',supplier:'مورد',buyer:'مشتريات',inventory:'مراقب مخزون',finance:'مالية',manager:'مدير',compliance:'امتثال',auditor:'مراجع'};
 const retailActions=['profile','quote','cancelQuote','payDemo','paymentStart','paymentConfirm','paymentCancel','addGold','removeGold','buybackRequest','acceptBuyback','buybackCancel','alert','deleteAlert','goal','deleteGoal','ticket','giftQuote','familyGoal','learn','invoiceImport','deleteFamilyGoal','kycRequest','deliverySelect'];
 const roleActions={
@@ -161,6 +162,14 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  const lists={cancelQuote:['quotes','quoteId'],payDemo:['quotes','quoteId'],removeGold:['portfolio','id'],acceptBuyback:['buybacks','id'],buybackCancel:['buybacks','id'],deleteAlert:['alerts','id'],deleteGoal:['goals','id'],deleteFamilyGoal:['familyGoals','id']};
  if(lists[action])eCheckOwner(s,actor,lists[action][0],p[lists[action][1]]);
  if(action==='payDemo'){const q=s.quotes.find(x=>x.id===p.quoteId);eMust(!['POS_DEMO','B2B_DEMO'].includes(q.channel),'أكمل الدفع من قناة الطلب الأصلية');eMust(!s.paymentIntents.some(i=>i.quoteId===q.id&&i.status==='OPEN'),'أكمل جلسة الدفع التجريبية المفتوحة');}
+ if(['quote','giftQuote'].includes(action)&&actor.role!=='demo'){
+  // Self-service reservations: a retried request returns the same quote, and one account cannot hold most of the stock.
+  const requestId=p.requestId==null?null:eTxt(p.requestId,64);
+  eMust(requestId===null||/^[A-Za-z0-9-]{8,64}$/.test(requestId),'معرّف الطلب غير صالح');
+  if(requestId){const same=s.quotes.find(x=>x.ownerId===actor.id&&x.requestId===requestId);if(same){eMust(same.productId===p.productId&&same.qty===Number(p.qty),'معرّف الطلب مستخدم لطلب مختلف');return same;}}
+  const open=s.quotes.filter(x=>x.ownerId===actor.id&&x.status==='OPEN'&&now<x.expiresAt&&!['POS_DEMO','B2B_DEMO'].includes(x.channel)).length;
+  eMust(open<(s.limits.maxOpenQuotes??MAX_OPEN_QUOTES),'لديك حجوزات مفتوحة كثيرة؛ أكمل أو ألغِ حجزًا قبل طلب جديد');
+ }
  if(action==='acceptBuyback'){const b=s.buybacks.find(x=>x.id===p.id);eMust(s.cash-committedCash(s)-s.limits.minCash>=(b?.final??Infinity),'السيولة الحرة بعد الاحتياطي لا تكفي لاعتماد طلب جديد');}
  const beforeUnits=Object.fromEntries(s.units.map(u=>[u.id,u.status]));
  const beforeOrders=new Set(s.orders.map(o=>o.id));
@@ -440,6 +449,7 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  for(const k of ['quotes','orders','buybacks','portfolio','alerts','goals','tickets']){
   for(const x of s[k])if(!beforeIds.has(x.id)&&!x.ownerId)x.ownerId=actor.id;
  }
+ if(['quote','giftQuote'].includes(action)&&actor.role!=='demo'&&p.requestId!=null)r.requestId=eTxt(p.requestId,64);
  for(const o of s.orders)if(!beforeOrders.has(o.id)){
   const q=s.quotes.find(x=>x.id===o.quoteId);o.ownerId=q?.ownerId||actor.id;if(q?.gift)o.gift=structuredClone(q.gift);o.deliveryMode??='PICKUP';o.channel??=q?.channel||'APP_DEMO';o.refundStatus??=null;
   ePost(s,'CUSTOMER_PAYMENT',o.id,[['cash',o.total,0],['customerAdvance',0,o.total]],now,actor);

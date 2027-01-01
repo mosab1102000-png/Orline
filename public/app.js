@@ -1,7 +1,7 @@
 import {ACADEMY_CONTENT_VERSION} from './academy-content.js';
 import {acCalculate,acRecord,acQuiz,acEligible,acLesson,acModule,acSummary,acSearch} from './academy-engine.js';
 import {acRender} from './academy-ui.js';
-import {initialState,snapshot,dispatch,portfolioSummary,metalValue,fineMg,products,VERSION} from './core.js';
+import {initialState,snapshot,dispatch,portfolioSummary,metalValue,fineMg,products,VERSION,uid} from './core.js';
 import {ensureEnterprise,enterpriseState,operate,viewEnterprise,permitted,roleNames,projectFinance,verifyPassport} from './enterprise.js';
 import {cairoDay,customerStatement,executiveMetrics,skuEconomics,scenarioMatrix,researchWeights,coverageStress} from './analytics.js';
 import {loyaltySummary,expectedSettlement} from './controls.js';
@@ -208,7 +208,7 @@ document.addEventListener('submit',async e=>{
   document.querySelector('#finance-result').innerHTML='<div class="result"><p>مساهمة الجرام بعد المتغيرات</p><div class="metric">'+money(margin)+' EGP</div><p>نقطة التعادل: '+breakEven+'</p><p>نتيجة تشغيلية شهرية تقديرية: '+money(Math.round(margin*volume)-fixed)+' EGP قبل التمويل والإهلاك والضرائب</p><div class="divider"></div><p>فائض/عجز السيولة بعد طلبات البيع دون افتراض تسييل المخزون:</p>'+rows+'</div>';return;
  }
  if(k==='assistant'){const words=(d.free||'').trim(),rules=[[/عيار|نقاء|999/,0],[/مصنعي|سبيك|فرق السعر/,1],[/بيع|شراء|سبريد/,2],[/عالمي|دولار|أوقية/,3],[/فاتور|إيصال/,4],[/رقمي|محفظ|ملك/,5]];const idx=words?rules.find(([r])=>r.test(words))?.[1]:Number(d.question);const a=idx===undefined?['لا توجد إجابة موثوقة لهذا السؤال','استخدم الحاسبات أو أكاديمية ORLINE أو افتح تذكرة دعم؛ لا يقدم المساعد توصيات أو أخبارًا لحظية.']:articles[idx];const hits=words?acSearch(words).slice(0,4):[];const related=hits.map(l=>'<div class="listrow"><div><strong>'+esc(l.title)+'</strong><small>'+esc(l.objective)+'</small></div>'+btn('اقرأ الدرس','academyFromAssistant','outline small','data-id="'+l.id+'"')+'</div>').join('');document.querySelector('#assistant-result').innerHTML='<div class="result"><h3>'+esc(a[0])+'</h3><p>'+esc(a[1])+'</p>'+(related?'<div class="divider"></div><h3>دروس مرتبطة بمحتوى السؤال</h3>'+related:'')+'</div>';return;}
- if(k==='quote'){const q=await act('quote',{productId:f.dataset.id,qty:Number(d.qty),branchId:d.branchId});render();showQuote(q);return;}
+ if(k==='quote'){const q=await act('quote',{productId:f.dataset.id,qty:Number(d.qty),branchId:d.branchId,requestId:uid()});render();showQuote(q);return;}
  if(k==='addGold'){await act('addGold',{name:d.name,mg:mgs(d.mg),purity:Number(d.purity),cost:cents(d.cost)});closeModal();render();toast('تم حفظ مقتنياتك المعلوماتية');return;}
  if(k==='buyback')await act('buybackRequest',{name:d.name,mg:mgs(d.mg),purity:Number(d.purity),appointment:d.appointment});
  if(k==='profile')await act('profile',{name:d.name});
@@ -475,7 +475,7 @@ async function enterpriseForm(key,d,f,raw){
   const payout=cents(d.payout),free=state.liquidity?.free??0;document.querySelector('#stress-result').innerHTML='<div class="result">'+[1,1.5,2,3,4].map(m=>'<div class="listrow"><span>ضغط × '+m+'</span><strong class="'+(free>=payout*m?'pos':'neg')+'">'+money(free-payout*m)+' EGP</strong></div>').join('')+'<p>فائض/عجز دون افتراض بيع المخزون أو تسهيلات.</p></div>';return true;
  }
  if(key==='gift'){
-  const q=await act('giftQuote',{productId:d.productId,qty:Number(d.qty),branchId:d.branchId,recipient:d.recipient,message:d.message});render();showQuote(q);return true;
+  const q=await act('giftQuote',{productId:d.productId,qty:Number(d.qty),branchId:d.branchId,recipient:d.recipient,message:d.message,requestId:uid()});render();showQuote(q);return true;
  }
  const map={
   pricePolicy:['policyPropose',{kind:'PRICING',localPremium:cents(d.localPremium),sellMarkup:cents(d.sellMarkup),buybackDiscount:cents(d.buybackDiscount),quoteSeconds:Number(d.quoteSeconds),maxAgeSeconds:Number(d.maxAgeSeconds),sku:d.sku,premium:cents(d.premium),note:d.note}],
