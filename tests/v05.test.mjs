@@ -48,7 +48,7 @@ test('sandbox intent cancellation leaves quote for another session; no charges',
  assert.equal(q.status,'OPEN');assert.equal(p.status,'CANCELLED');assert.notEqual(act(s,'paymentStart',{quoteId:q.id}).id,p.id);assert.equal(s.orders.length,0);
 });
 test('migration from v0.4 preserves orders and gates',()=>{
- const s=enterpriseState(t),q=reserve(s);act(s,'payDemo',{quoteId:q.id});s.version='0.4.0';delete s.paymentIntents;delete s.noticeReads;ensureEnterprise(s);
+ const s=enterpriseState(t),q=reserve(s);act(s,'payDemo',{quoteId:q.id},a('demo'));s.version='0.4.0';delete s.paymentIntents;delete s.noticeReads;ensureEnterprise(s);
  assert.equal(s.version,'0.8.0');assert.equal(s.orders.length,1);assert.deepEqual(s.paymentIntents,[]);assert.deepEqual(s.noticeReads,[]);assert.ok(Object.values(s.gates).every(x=>!x));
 });
 test('verification sandbox expires, persists completed practice marker and enforces resend window',()=>{
