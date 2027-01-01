@@ -100,3 +100,17 @@ test('new launch evidence for fieldwork is reviewable but cannot enable operatin
  op(s,'readinessReview',{id:r.id,decision:'PRACTICE_REVIEWED',note:'مراجعة تدريبية للمراجع'},fin);
  assert.equal(r.status,'PRACTICE_REVIEWED');assert.ok(Object.values(s.gates).every(x=>x===false));
 });
+
+test('SKU economics reports contribution per fine gram next to per gross gram (21K, 18K, gold pound)',()=>{
+ const base={mg:1000,sale:100000,cost:80000,bps:200,packing:500,inspection:500,delivery:500,loss:100,cac:400,taxReserve:100,fixedFee:100,fixed:100000};
+ const plain=skuEconomics(base);assert.equal(plain.contribution,15800);assert.equal(plain.perGram,15800);assert.equal(plain.perFineGram,null);assert.equal(plain.fineMg,null);
+ const k21=skuEconomics({...base,purity:875000});
+ assert.equal(k21.fineMg,875);assert.equal(k21.perGrossGram,15800);assert.equal(k21.perGram,15800);assert.equal(k21.perFineGram,18057);
+ assert.equal(k21.breakEvenPieces,7);assert.equal(k21.breakEvenGrams,7);assert.equal(k21.breakEvenFineGrams,6.125);
+ const k18=skuEconomics({...base,purity:750000});assert.equal(k18.fineMg,750);assert.equal(k18.perFineGram,21067);assert.equal(k18.breakEvenFineGrams,5.25);
+ const pound=skuEconomics({...base,mg:8000,purity:875000});assert.equal(pound.fineMg,7000);assert.equal(pound.perGrossGram,1975);assert.equal(pound.perFineGram,2257);assert.equal(pound.breakEvenFineGrams,49);
+ // Negative contribution stays negative per fine gram (UI defaults: 1 g at 7,400 vs 7,280, 1.5% fee).
+ const ui=skuEconomics({mg:1000,purity:875000,sale:740000,cost:728000,bps:150,packing:1500,inspection:1000,loss:500,cac:2500});
+ assert.equal(ui.contribution,-4600);assert.equal(ui.perFineGram,-5257);
+ assert.throws(()=>skuEconomics({...base,purity:0}),/عيار/);assert.throws(()=>skuEconomics({...base,purity:1000001}),/عيار/);
+});
