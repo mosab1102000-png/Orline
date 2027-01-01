@@ -27,13 +27,13 @@ const roleActions={
 export function permitted(actor,action){return action==='noticeRead'||action==='noticeReadAll'||(Object.hasOwn(roleNames,actor.role)&&['academyRead','academyBookmark','academyQuiz'].includes(action))||actor.role==='demo'||(roleActions[actor.role]||[]).includes(action)}
 const financeAccounts=['cash','inventory','receivable','supplierPayable','customerAdvance','revenue','cogs','expense','equity'];
 export function ensureEnterprise(s){
- if(s.enterpriseVersion===1){s.version=VERSION;s.academyProgress??=[];s.launchEvidence??=[];s.paymentIntents??=[];s.noticeReads??=[];s.researchRecords??=[];s.custodyTransfers??=[];s.pricePolicy??=defaultPricePolicy();s.policyProposals??=[];s.gatewaySettlements??=[];s.limits.minGrossMarginBps??=-1;
+ if(s.enterpriseVersion===1){s.version=VERSION;s.academyProgress??=[];s.launchEvidence??=[];s.paymentIntents??=[];s.noticeReads??=[];s.researchRecords??=[];s.custodyTransfers??=[];s.pricePolicy??=defaultPricePolicy();s.policyProposals??=[];s.gatewaySettlements??=[];s.limits.minGrossMarginBps??=0;if(s.limits.minGrossMarginBps<0)s.limits.minGrossMarginBps=0;
   for(const o of s.orders){o.refundStatus??=s.refunds.find(f=>f.orderId===o.id&&['PENDING','REFUNDED'].includes(f.status))?.status||null;o.channel??=s.quotes.find(q=>q.id===o.quoteId)?.channel||'APP_DEMO';}
   return s;}
  s.enterpriseVersion=1;s.version=VERSION;s.academyProgress=[];s.launchEvidence=[];s.paymentIntents=[];s.noticeReads=[];s.researchRecords=[];s.custodyTransfers=[];s.pricePolicy??=defaultPricePolicy();s.policyProposals=[];s.gatewaySettlements=[];
  s.suppliers=[{id:'supplier-a',name:'مورد تدريبي A',verified:false},{id:'supplier-b',name:'مورد تدريبي B',verified:false},{id:'supplier-c',name:'مورد تدريبي C',verified:false}];
  s.branches=[{id:'SOHAG',name:'سوهاج — تدريبي'}];
- s.rfqs=[];s.supplierQuotes=[];s.purchaseOrders=[];s.tradeRequests=[];s.refunds=[];s.counts=[];s.incidents=[];s.journal=[];s.familyGoals=[];s.lessons=[];s.kyc=[];s.cases=[];s.supportReplies=[];s.marketing=[];s.priceHistory=[{at:s.price.at,ref:s.price.ref}];s.goldMovements=[];s.limits={minCash:50000000,maxSupplierPct:60,maxDivergenceBps:100,minGrossMarginBps:-1};s.frozen=false;
+ s.rfqs=[];s.supplierQuotes=[];s.purchaseOrders=[];s.tradeRequests=[];s.refunds=[];s.counts=[];s.incidents=[];s.journal=[];s.familyGoals=[];s.lessons=[];s.kyc=[];s.cases=[];s.supportReplies=[];s.marketing=[];s.priceHistory=[{at:s.price.at,ref:s.price.ref}];s.goldMovements=[];s.limits={minCash:50000000,maxSupplierPct:60,maxDivergenceBps:100,minGrossMarginBps:0};s.frozen=false;
  const inv=s.units.filter(x=>x.status!=='DELIVERED').reduce((a,u)=>a+u.cost,0);
  const advance=s.orders.filter(o=>o.status==='PAID_DEMO').reduce((a,o)=>a+o.total,0);
  ePost(s,'OPENING_DEMO','OPENING',[
@@ -154,6 +154,8 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
   if(action!=='deliveryReturn')eMust(operationalReview(s).ok,'توجد فروق في السجل الإلكتروني؛ راجع الجرد والدفتر');
  }
  if(action==='simulatePrice'&&p.paused!==true&&(s.price.feedDivergenceHold===true||(s.price.paused&&Number.isFinite(s.price.divergenceBps)&&s.price.divergenceBps>s.limits.maxDivergenceBps)))throw Error('يلزم تحديث مصدرين متوافقين قبل استئناف السعر التجريبي');
+ // Moving the reference price changes every quote: team accounts need a REFERENCE proposal and an independent reviewer. Pausing stays a one-person safety action.
+ if(action==='simulatePrice'&&actor.role!=='demo'&&p.paused!==true)throw Error('تغيير السعر المرجعي يحتاج مقترحًا ومراجعًا مستقلًا');
  if(gatewayHold(s)&&['paymentStart','paymentConfirm','payDemo'].includes(action)){
   const i=s.paymentIntents.find(x=>x.id===p.id),already=s.orders.some(x=>x.quoteId===p.quoteId);
   if(action==='paymentStart'||(action==='paymentConfirm'&&i?.status==='OPEN'&&p.outcome==='APPROVE')||(action==='payDemo'&&!already))throw Error('الدفع التجريبي موقوف بسبب فرق تسوية يحتاج مراجعة');
@@ -171,14 +173,15 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  let r;
  switch(action){
  case 'policyPropose':{
-  const kind=p.kind;eMust(['PRICING','RISK'].includes(kind),'نوع السياسة غير صالح');
+  const kind=p.kind;eMust(['PRICING','RISK','REFERENCE'].includes(kind),'نوع السياسة غير صالح');
   eMust(!s.policyProposals.some(x=>x.kind===kind&&x.status==='PENDING'),'يوجد مقترح قائم لنفس السياسة');
   const note=eTxt(p.note,180);eMust(note.length>=5,'سجل سبب التعديل');
   let values;
   if(kind==='PRICING'){
    const sku=String(p.sku||''),premiums={...s.pricePolicy.skuPremiums};if(sku){eMust(products.some(x=>x.id===sku),'SKU غير موجود');premiums[sku]=eInt(p.premium,0,10000000,'علاوة القطعة');}
    values={localPremium:eInt(p.localPremium,0,1000000,'علاوة السوق للجرام'),sellMarkup:eInt(p.sellMarkup,0,1000000,'هامش البيع'),buybackDiscount:eInt(p.buybackDiscount,0,1000000,'خصم الشراء'),quoteSeconds:eInt(p.quoteSeconds,20,120,'صلاحية الحجز'),maxAgeSeconds:eInt(p.maxAgeSeconds,60,86400,'صلاحية المرجع'),skuPremiums:premiums};
-  }else values={minCash:eInt(p.minCash,0,1e12,'الاحتياطي'),maxSupplierPct:eInt(p.maxSupplierPct,1,100,'تركيز المورد'),maxDivergenceBps:eInt(p.maxDivergenceBps,1,5000,'فرق المصدرين'),minGrossMarginBps:eInt(p.minGrossMarginBps??-1,-1,5000,'حد هامش التكلفة')};
+  }else if(kind==='REFERENCE')values={ref:eInt(p.ref,100,100000000,'السعر المرجعي')};
+  else values={minCash:eInt(p.minCash,0,1e12,'الاحتياطي'),maxSupplierPct:eInt(p.maxSupplierPct,1,100,'تركيز المورد'),maxDivergenceBps:eInt(p.maxDivergenceBps,1,5000,'فرق المصدرين'),minGrossMarginBps:eInt(p.minGrossMarginBps??0,0,5000,'حد هامش التكلفة')};
   const row={id:eId('POL'),kind,values,note,status:'PENDING',createdBy:actor.id,at:now,simulation:true};s.policyProposals.push(row);r=row;break;
  }
  case 'policyReview':{
@@ -187,6 +190,11 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
   row.status=p.decision;row.reviewedBy=reviewer;row.reviewedAt=now;row.reviewNote=note;
   if(row.status==='APPROVED'){
    if(row.kind==='PRICING'){s.pricePolicy={id:row.id,...structuredClone(row.values)};s.price=applyPricePolicy(s.price,s.pricePolicy);}
+   else if(row.kind==='REFERENCE'){
+    // Same divergence hold as a direct update: an approved proposal cannot bypass a two-source mismatch.
+    eMust(!(s.price.feedDivergenceHold===true||(s.price.paused&&Number.isFinite(s.price.divergenceBps)&&s.price.divergenceBps>s.limits.maxDivergenceBps)),'يلزم تحديث مصدرين متوافقين قبل استئناف السعر التجريبي');
+    dispatch(s,'simulatePrice',{ref:row.values.ref,paused:false},now);s.price.source='مرجع معتمد · '+row.id;s.priceHistory.push({at:now,ref:s.price.ref,paused:false,proposalId:row.id});
+   }
    else{s.limits={...s.limits,...row.values};if(Number.isFinite(s.price.divergenceBps)&&s.price.divergenceBps>s.limits.maxDivergenceBps){
     s.price.paused=true;s.price.feedDivergenceHold=true;for(const q of s.quotes.filter(x=>x.status==='OPEN'))dispatch(s,'cancelQuote',{quoteId:q.id},now);
    }}
