@@ -218,6 +218,8 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  case 'paymentStart':{
   const q=eCheckOwner(s,actor,'quotes',p.quoteId);eMust(q.status==='OPEN'&&now<q.expiresAt&&!s.price.paused,'انتهى الحجز أو توقف التسعير');
   eMust(!['POS_DEMO','B2B_DEMO'].includes(q.channel),'أكمل من قناة الطلب الأصلية');
+  // Same freshness rule as quote and the final payment step: do not open a session on a reference older than the policy allows.
+  eMust(now-s.price.at<(s.price.maxAgeSeconds??86400)*1000,'حدّث سعر المحاكاة أولاً');
   const existing=s.paymentIntents.find(i=>i.quoteId===q.id&&i.status==='OPEN');if(existing){r=existing;break;}
   const item={id:eId('PAY'),provider:'ORLINE_SANDBOX',providerRef:eId('SIM'),quoteId:q.id,ownerId:q.ownerId,amount:q.total,currency:'EGP',status:'OPEN',at:now,updatedAt:now,expiresAt:q.expiresAt,simulation:true};
   s.paymentIntents.push(item);r=item;break;
