@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sandboxPay} from './sandbox-pay.mjs';
 import {enterpriseState,ensureEnterprise,operate,viewEnterprise,operationalReview,projectFinance} from '../public/enterprise.js';
 import {cairoDay,customerStatement,executiveMetrics,skuEconomics,scenarioMatrix,researchMetrics,researchWeights,coverageStress} from '../public/analytics.js';
 import {makeReport} from '../public/reports.js';
 const T=1700000000000,a=(role,id=role)=>({role,id,name:id});
 const ca=a('customer','customer-a'),cb=a('customer','customer-b'),inv=a('inventory'),fin=a('finance'),mgr=a('manager'),buyer=a('buyer');
 const op=(s,k,p={},actor=ca,dt=0)=>operate(s,k,p,T+dt,actor);
-const goldOrder=s=>{const q=op(s,'quote',{productId:'bar1',qty:1});return op(s,'payDemo',{quoteId:q.id});};
+const goldOrder=s=>{const q=op(s,'quote',{productId:'bar1',qty:1});return sandboxPay(s,q.id,ca,T);};
 test('catalog covers 0.25–100 g and quote retains exact source price breakdown',()=>{
  const s=enterpriseState(T),view=viewEnterprise(s,ca,T);assert.equal(view.catalog.length,11);
  assert.ok(['bar05','bar311','bar100'].every(id=>view.catalog.some(p=>p.id===id)));
@@ -15,11 +16,11 @@ test('catalog covers 0.25–100 g and quote retains exact source price breakdown
  assert.equal(q.breakdown.metal+q.breakdown.premium,q.total);
  op(s,'simulatePrice',{ref:750000,paused:false},mgr,1000);
  assert.deepEqual(q.priceSnapshot,snap);assert.equal(q.total,original);
- const order=op(s,'payDemo',{quoteId:q.id},ca,2000);assert.equal(order.total,original);
+ const order=sandboxPay(s,q.id,ca,T+2000);assert.equal(order.total,original);
 });
 test('customer statement derives payments, deliveries, external buyback and refund with actual event timestamps',()=>{
  const s=enterpriseState(T),o=goldOrder(s);op(s,'deliverDemo',{orderId:o.id},inv,1000);
- const q=op(s,'quote',{productId:'bar1',qty:1},ca,2000),o2=op(s,'payDemo',{quoteId:q.id},ca,2100);
+ const q=op(s,'quote',{productId:'bar1',qty:1},ca,2000),o2=sandboxPay(s,q.id,ca,T+2100);
  const f=op(s,'refundRequest',{id:o2.id,reason:'تمرين رد'},mgr,2200);op(s,'refundApprove',{id:f.id},fin,2300);
  const b=op(s,'buybackRequest',{mg:3000,purity:875000},ca,2400);op(s,'inspectDemo',{id:b.id,mg:3000,purity:875000},inv,2500);op(s,'acceptBuyback',{id:b.id},ca,2600);op(s,'settleBuybackDemo',{id:b.id},fin,2700);
  const own=viewEnterprise(s,ca,T+3000),other=viewEnterprise(s,cb,T+3000),r=customerStatement(own);
@@ -87,7 +88,7 @@ test('branch allocation never mixes locations; after approved transfer only dest
  op(s,'transferReview',{id:t.id,decision:'APPROVED',note:'استلام تدريبي مؤكد'},mgr);
  assert.throws(()=>op(s,'quote',{productId:'bar311',qty:1,branchId:'SOHAG'}),/غير متاحة/);
  const q=op(s,'quote',{productId:'bar311',qty:1,branchId:br.id});assert.equal(q.branchId,br.id);
- const o=op(s,'payDemo',{quoteId:q.id});assert.equal(o.branchName,br.name);assert.ok(o.method.includes(br.name));assert.equal(o.unitIds.length,1);
+ const o=sandboxPay(s,q.id,ca,T);assert.equal(o.branchName,br.name);assert.ok(o.method.includes(br.name));assert.equal(o.unitIds.length,1);
 });
 
 test('hypothetical coverage stress does not treat gold as cash and separates 1/3/7 day cases',()=>{

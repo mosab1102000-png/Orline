@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sandboxPay} from './sandbox-pay.mjs';
 import {enterpriseState,operate,viewEnterprise,reconcileEnterprise,trialBalance,projectFinance,verifyPassport} from '../public/enterprise.js';
 const T=1700000000000;
 const a=(role,id=role)=>({role,id,name:id});
@@ -26,8 +27,9 @@ test('multi-role procurement: request, supplier responses, independent approval,
 test('physical sale, owner privacy and accounting, customer advance then revenue recognition',()=>{
  const s=enterpriseState(T),customer=a('customer','customer-a'),other=a('customer','customer-b'),inventory=a('inventory');
  const q=go(s,'quote',{productId:'bar5',qty:2},customer);
- assert.throws(()=>go(s,'payDemo',{quoteId:q.id},other),/لا يخص/);
- const o=go(s,'payDemo',{quoteId:q.id},customer);
+ assert.throws(()=>go(s,'paymentStart',{quoteId:q.id},other),/لا يخص/);
+ assert.throws(()=>go(s,'payDemo',{quoteId:q.id},customer),/جلسة الدفع/);
+ const o=sandboxPay(s,q.id,customer,T);
  assert.equal(trialBalance(s).customerAdvance,-o.total);assert.equal(trialBalance(s).revenue,0);
  assert.throws(()=>go(s,'deliverDemo',{orderId:o.id},customer),/الصلاحية/);
  go(s,'deliverDemo',{orderId:o.id},inventory);go(s,'deliverDemo',{orderId:o.id},inventory);
@@ -39,11 +41,11 @@ test('merchant request and gift flow use reserved physical stock and preserve ow
  const s=enterpriseState(T),m=a('merchant','merchant-a'),customer=a('customer','customer-a'),manager=a('manager');
  const t=go(s,'tradeRequest',{productId:'bar1',qty:2},m);go(s,'tradeOffer',{id:t.id},manager);const o=go(s,'tradeAccept',{id:t.id},m);
  assert.equal(o.ownerId,m.id);assert.equal(o.channel,'B2B_DEMO');assert.equal(viewEnterprise(s,customer,T).tradeRequests.length,0);
- const q=go(s,'giftQuote',{productId:'bar5',qty:1,recipient:'هدية للأسرة',message:'مع تحياتي'},customer);const gift=go(s,'payDemo',{quoteId:q.id},customer);assert.equal(gift.gift.recipient,'هدية للأسرة');balanced(s);
+ const q=go(s,'giftQuote',{productId:'bar5',qty:1,recipient:'هدية للأسرة',message:'مع تحياتي'},customer);const gift=sandboxPay(s,q.id,customer,T);assert.equal(gift.gift.recipient,'هدية للأسرة');balanced(s);
 });
 test('refund maker checker, restores stock and cash exactly once',()=>{
  const s=enterpriseState(T),customer=a('customer','customer-a'),manager=a('manager'),finance=a('finance');
- const opening=s.cash,q=go(s,'quote',{productId:'bar5',qty:1},customer),o=go(s,'payDemo',{quoteId:q.id},customer);
+ const opening=s.cash,q=go(s,'quote',{productId:'bar5',qty:1},customer),o=sandboxPay(s,q.id,customer,T);
  const f=go(s,'refundRequest',{id:o.id,reason:'إلغاء تدريبي'},manager);
  assert.throws(()=>go(s,'refundApprove',{id:f.id},manager),/الصلاحية/);
  go(s,'refundApprove',{id:f.id},finance);go(s,'refundApprove',{id:f.id},finance);
