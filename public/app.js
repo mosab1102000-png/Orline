@@ -1,14 +1,16 @@
 import {ACADEMY_CONTENT_VERSION} from './academy-content.js';
 import {acCalculate,acRecord,acQuiz,acEligible,acLesson,acModule,acSummary,acSearch} from './academy-engine.js';
 import {acRender} from './academy-ui.js';
-import {initialState,snapshot,dispatch,portfolioSummary,metalValue,fineMg,products,VERSION} from './core.js';
+import {initialState,snapshot,dispatch,portfolioSummary,metalValue,fineMg,products,VERSION,uid} from './core.js';
 import {ensureEnterprise,enterpriseState,operate,viewEnterprise,permitted,roleNames,projectFinance,verifyPassport} from './enterprise.js';
 import {cairoDay,customerStatement,executiveMetrics,skuEconomics,scenarioMatrix,researchWeights,coverageStress} from './analytics.js';
-import {loyaltySummary,expectedSettlement} from './controls.js';
+import {loyaltySummary,expectedSettlement,quoteIntent,pendingRequests} from './controls.js';
 import {noticeFeed} from './notices.js';
 import {normalizePassport,passportSVG} from './qr.js';
 import {csvReport,compareGold,portfolioDetails,availableReports,reportNames,makeReport,launchRequirements,demoReceipt} from './reports.js';
 const INLINE=globalThis.ORLINE_STANDALONE===true;
+// AbortSignal.timeout is missing before Safari/iOS 16; without this fallback every server request throws and the app shows a false "server unavailable" screen.
+const timeoutSignal=ms=>{if(typeof AbortSignal.timeout==='function')return AbortSignal.timeout(ms);const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal;};
 const KEY='orline-demo-v2';const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 let connected=false,serverMode=false,teamMode=false,teamAvailable=false,state,enterpriseTab='overview',view='home',filter='all',toolsTab='value',adminTab='control',busy=false,activeQuote=null,timer=null;let verificationCache=null,localStorageWritable=true;
 const money=v=>new Intl.NumberFormat('en-EG',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v/100);
@@ -42,7 +44,7 @@ function readLocal(){
 }
 function saveLocal(s){try{localStorage.setItem(KEY,JSON.stringify(s));localStorageWritable=true}catch{localStorageWritable=false}}
 const httpPage=()=>!INLINE&&/^https?:$/.test(location.protocol);
-async function fetchState(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(r.status===401?'انتهت جلسة الفريق؛ أعد تسجيل الدخول':'تعذر تحميل بيانات الخادم');const j=await r.json();if(!j.state||j.mode!=='DEMO')throw Error('استجابة الخادم غير متوافقة');return j.state;}
+async function fetchState(path){const r=await fetch(path,{cache:'no-store',signal:timeoutSignal(6000)});if(!r.ok)throw Error(r.status===401?'انتهت جلسة الفريق؛ أعد تسجيل الدخول':'تعذر تحميل بيانات الخادم');const j=await r.json();if(!j.state||j.mode!=='DEMO')throw Error('استجابة الخادم غير متوافقة');return j.state;}
 const SESSION_MARK='orline-connected-team';
 function rememberedTeam(){try{return sessionStorage.getItem(SESSION_MARK)==='1'}catch{return false}}
 function rememberTeam(v){try{if(v)sessionStorage.setItem(SESSION_MARK,'1');else sessionStorage.removeItem(SESSION_MARK)}catch{}}
@@ -53,8 +55,8 @@ function disconnected(){connected=false;app.innerHTML='<main class="main" style=
 async function init(){
  if(httpPage()){
   serverMode=true;try{
-   const r=await fetch('./api/health',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('الخادم غير متاح');const h=await r.json();if(h.mode!=='DEMO'||h.version!==VERSION)throw Error('إصدار الخادم غير مطابق');teamAvailable=!!h.teamEnabled;
-   const wasTeam=teamMode||rememberedTeam();teamMode=false;if(teamAvailable){const me=await fetch('./api/team/me',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!me.ok&&me.status!==401)throw Error('تعذر التحقق من الجلسة');teamMode=me.ok;if(wasTeam&&!teamMode){sessionExpired();return;}if(teamMode)rememberTeam(true);}else if(wasTeam){sessionExpired();return;}
+   const r=await fetch('./api/health',{cache:'no-store',signal:timeoutSignal(6000)});if(!r.ok)throw Error('الخادم غير متاح');const h=await r.json();if(h.mode!=='DEMO'||h.version!==VERSION)throw Error('إصدار الخادم غير مطابق');teamAvailable=!!h.teamEnabled;
+   const wasTeam=teamMode||rememberedTeam();teamMode=false;if(teamAvailable){const me=await fetch('./api/team/me',{cache:'no-store',signal:timeoutSignal(6000)});if(!me.ok&&me.status!==401)throw Error('تعذر التحقق من الجلسة');teamMode=me.ok;if(wasTeam&&!teamMode){sessionExpired();return;}if(teamMode)rememberTeam(true);}else if(wasTeam){sessionExpired();return;}
    state=await fetchState(teamMode?'./api/team/state':'./api/state');connected=true;
   }catch{closeModal();disconnected();return;}
  }else{serverMode=false;teamMode=false;try{state=viewEnterprise(readLocal());saveLocal(state);connected=true;}catch(e){connected=false;app.innerHTML='<div class="card"><h3>السجل المحلي يحتاج مراجعة</h3><p>'+esc(e.message)+'</p><p>لم يتم إنشاء سجل جديد فوق بياناتك.</p></div>';return;}}
@@ -66,10 +68,17 @@ async function refreshCurrent(){
  else{state=viewEnterprise(state);saveLocal(state);}
  render();
 }
+const pending=(()=>{let store;try{store=localStorage}catch{store={getItem:()=>null,setItem(){},removeItem(){}}}return pendingRequests(store,uid)})();
+// Reservation with a requestId that survives an ambiguous failure (response lost): retrying the same operation reuses it.
+async function reserve(action,payload){
+ const intent=quoteIntent(action,payload);payload={...payload,requestId:pending.idFor(intent)};
+ try{const r=await act(action,payload);pending.settle(intent);return r;}
+ catch(e){if(!e.ambiguous)pending.settle(intent);throw e;}
+}
 async function act(action,payload={}){
  if(!connected)throw Error('أعد الاتصال بالسجل أولاً');if(busy)throw Error('انتظر اكتمال العملية');busy=true;
  try{
- if(serverMode){let r;try{r=await fetch(teamMode?'./api/team/action':'./api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,payload}),signal:AbortSignal.timeout(10000)});}catch{closeModal();disconnected();throw Error('لم يُؤكد تنفيذ العملية؛ أعد الاتصال وراجع السجل قبل تكرارها');}let obj;try{obj=await r.json();}catch{closeModal();disconnected();throw Error('تعذر تأكيد العملية؛ راجع السجل قبل التكرار');}if(!r.ok){if(r.status===401){if(teamMode)sessionExpired();else{closeModal();disconnected();}}throw Error(obj.error||'تعذر تنفيذ العملية');}if(!obj.state)throw Error('تعذر تأكيد العملية؛ حدّث السجل قبل تكرارها');state=obj.state;return obj.result;}
+ if(serverMode){let r;try{r=await fetch(teamMode?'./api/team/action':'./api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,payload}),signal:timeoutSignal(10000)});}catch{closeModal();disconnected();throw Object.assign(Error('لم يُؤكد تنفيذ العملية؛ أعد الاتصال وراجع السجل قبل تكرارها'),{ambiguous:true});}let obj;try{obj=await r.json();}catch{closeModal();disconnected();throw Object.assign(Error('تعذر تأكيد العملية؛ راجع السجل قبل التكرار'),{ambiguous:true});}if(!r.ok){if(r.status===401){if(teamMode)sessionExpired();else{closeModal();disconnected();}}throw Error(obj.error||'تعذر تنفيذ العملية');}if(!obj.state)throw Error('تعذر تأكيد العملية؛ حدّث السجل قبل تكرارها');state=obj.state;return obj.result;}
  const next=structuredClone(state);const result=operate(next,action,payload);state=viewEnterprise(next);saveLocal(state);return result;
  }finally{busy=false}
 }
@@ -208,7 +217,7 @@ document.addEventListener('submit',async e=>{
   document.querySelector('#finance-result').innerHTML='<div class="result"><p>مساهمة الجرام بعد المتغيرات</p><div class="metric">'+money(margin)+' EGP</div><p>نقطة التعادل: '+breakEven+'</p><p>نتيجة تشغيلية شهرية تقديرية: '+money(Math.round(margin*volume)-fixed)+' EGP قبل التمويل والإهلاك والضرائب</p><div class="divider"></div><p>فائض/عجز السيولة بعد طلبات البيع دون افتراض تسييل المخزون:</p>'+rows+'</div>';return;
  }
  if(k==='assistant'){const words=(d.free||'').trim(),rules=[[/عيار|نقاء|999/,0],[/مصنعي|سبيك|فرق السعر/,1],[/بيع|شراء|سبريد/,2],[/عالمي|دولار|أوقية/,3],[/فاتور|إيصال/,4],[/رقمي|محفظ|ملك/,5]];const idx=words?rules.find(([r])=>r.test(words))?.[1]:Number(d.question);const a=idx===undefined?['لا توجد إجابة موثوقة لهذا السؤال','استخدم الحاسبات أو أكاديمية ORLINE أو افتح تذكرة دعم؛ لا يقدم المساعد توصيات أو أخبارًا لحظية.']:articles[idx];const hits=words?acSearch(words).slice(0,4):[];const related=hits.map(l=>'<div class="listrow"><div><strong>'+esc(l.title)+'</strong><small>'+esc(l.objective)+'</small></div>'+btn('اقرأ الدرس','academyFromAssistant','outline small','data-id="'+l.id+'"')+'</div>').join('');document.querySelector('#assistant-result').innerHTML='<div class="result"><h3>'+esc(a[0])+'</h3><p>'+esc(a[1])+'</p>'+(related?'<div class="divider"></div><h3>دروس مرتبطة بمحتوى السؤال</h3>'+related:'')+'</div>';return;}
- if(k==='quote'){const q=await act('quote',{productId:f.dataset.id,qty:Number(d.qty),branchId:d.branchId});render();showQuote(q);return;}
+ if(k==='quote'){const q=await reserve('quote',{productId:f.dataset.id,qty:Number(d.qty),branchId:d.branchId});render();showQuote(q);return;}
  if(k==='addGold'){await act('addGold',{name:d.name,mg:mgs(d.mg),purity:Number(d.purity),cost:cents(d.cost)});closeModal();render();toast('تم حفظ مقتنياتك المعلوماتية');return;}
  if(k==='buyback')await act('buybackRequest',{name:d.name,mg:mgs(d.mg),purity:Number(d.purity),appointment:d.appointment});
  if(k==='profile')await act('profile',{name:d.name});
@@ -241,7 +250,7 @@ function verification(){
  return '<div class="hero-brand"><h2>ORLINE VERIFY LAB</h2><p>تمرين على رحلة رمز التحقق، لا إثبات هوية</p></div><section class="section"><div class="card"><h3>التحقق التدريبي</h3><p>لا تُدخل رقم هاتف أو بطاقة قومية أو بيانات شخصية. الكود يظهر في صندوق محلي اصطناعي فقط. هذا لا يثبت الهوية ولا يرفع أي صلاحيات.</p>'+(available?'<div class="row"><span class="badge">'+esc(labels[v?.status]||'اضغط تحديث الحالة')+'</span>'+btn('تحديث الحالة','verificationState','secondary small')+'</div>'+ (v?.status==='VERIFIED_DEMO'?'<p class="pos">تم إكمال الاختبار فقط؛ لا يعادل اعتماد KYC.</p>':btn('إنشاء رمز تدريبي','verificationStart','gold full'))+(v?.status==='PENDING'?'<div class="divider"></div>'+(code?'<div class="result"><h3>الصندوق الاصطناعي</h3><p class="metric">'+esc(code)+'</p><p>لا تُرسل الرمز لأي جهة.</p></div>':'<p>إذا فقدت الرمز التدريبي، يمكنك إنشاء رمز جديد بعد المهلة.</p>')+'<form class="form" data-form="verificationConfirm" data-id="'+esc(v.challengeId)+'">'+field('رمز التمرين 6 أرقام','code','text','','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')+'<button class="btn gold">تحقق في المعمل</button></form><p>المحاولات المتبقية: '+v.attemptsRemaining+'</p>':''):'<p>يتوفر هذا التمرين عبر خادم المعمل وحساب عميل أو تاجر مسجل.</p>'+btn('حسابات الفريق','nav','gold','data-target="team"'))+'</div></section>';
 }
 async function verificationRequest(suffix,payload){
- const r=await fetch('./api/team/verification'+suffix,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(6000)}:{cache:'no-store',signal:AbortSignal.timeout(6000)});
+ const r=await fetch('./api/team/verification'+suffix,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:timeoutSignal(6000)}:{cache:'no-store',signal:timeoutSignal(6000)});
  const j=await r.json();if(!r.ok)throw Error(j.error||'تعذر تمرين التحقق');return j;
 }
 function team(){
@@ -311,7 +320,7 @@ function ceoPanel(){
 }
 function economicsPanel(){
  const fields=[['sale','سعر بيع الوحدة جنيه','7400'],['cost','تكلفة الشراء جنيه','7280'],['fixedFee','رسوم دفع ثابتة جنيه','0'],['packing','تغليف جنيه','15'],['inspection','فحص جنيه','10'],['delivery','دعم توصيل جنيه','0'],['loss','فقد ومرتجعات متوقعة جنيه','5'],['cac','اكتساب العميل للوحدة جنيه','25'],['taxReserve','رسوم/ضريبة متغيرة مدخلة جنيه','0'],['fixed','ثابت شهري جنيه','575000']];
- return '<div class="hero-brand"><h2>SKU ECONOMICS</h2><p>مساهمة المنتج · لا عروض موردين أو ضرائب مفترضة مؤكدة</p></div><section class="section">'+eForm('skuCalc','اقتصاديات وحدة واحدة',field('الوزن الإجمالي بالجرام','mg','number','1','min="0.001" max="1000" step="0.001"')+field('رسوم الدفع (%)','bps','number','1.5','min="0" max="100" step="0.01"')+fields.map(([k,label,v])=>field(label,k,'number',v,'min="0" step="0.01"')).join(''))+'<div id="sku-result"></div><p class="smalltext">أدخل إجمالي تكلفة الوحدة الفعلية بعد النقل والتأمين والمبالغ الأخرى مع عدم احتساب التكلفة مرتين؛ الأرقام المبدئية افتراضية، ولا يحسب النظام ضرائب تلقائيًا.</p></section>';
+ return '<div class="hero-brand"><h2>SKU ECONOMICS</h2><p>مساهمة المنتج · لا عروض موردين أو ضرائب مفترضة مؤكدة</p></div><section class="section">'+eForm('skuCalc','اقتصاديات وحدة واحدة',field('الوزن الإجمالي بالجرام','mg','number','1','min="0.001" max="1000" step="0.001"')+select('العيار','purity',karatOpts)+field('رسوم الدفع (%)','bps','number','1.5','min="0" max="100" step="0.01"')+fields.map(([k,label,v])=>field(label,k,'number',v,'min="0" step="0.01"')).join(''))+'<div id="sku-result"></div><p class="smalltext">أدخل إجمالي تكلفة الوحدة الفعلية بعد النقل والتأمين والمبالغ الأخرى مع عدم احتساب التكلفة مرتين؛ الأرقام المبدئية افتراضية، ولا يحسب النظام ضرائب تلقائيًا.</p></section>';
 }
 function researchPanel(){
  const t=researchType,can=canAction('researchCreate'),types=Object.entries(researchNames),scoreField=researchWeights[t]?.map(([k,w])=>select(researchFields[k]+' · '+w+'%',k,[0,1,2,3,4,5].map(x=>[x,x+' / 5']))).join('')||'';
@@ -323,7 +332,7 @@ let settlementDay=null;
 function policyPanel(){
  const p=state.pricePolicy,l=state.limits,can=canAction('policyPropose');
  const number=(label,key,val,min='0',max='1000000',step='0.01')=>field(label,key,'number',String(val),'min="'+min+'" max="'+max+'" step="'+step+'"');
- return '<div class="hero-brand"><h2>ORLINE CONTROL</h2><p>تسعير وحدود مخاطر · اقتراح واعتماد مستقل</p></div><section class="section"><div class="grid">'+card('سياسة السعر',esc(p.id),'المرجع لا يصبح حديثًا بمجرد تعديل السياسة')+card('علاوة محلية/جرام',money(p.localPremium),'جنيه')+card('هامش بيع/جرام',money(p.sellMarkup),'جنيه')+card('خصم شراء/جرام',money(p.buybackDiscount),'جنيه')+card('مدة العرض',p.quoteSeconds+' ثانية','للجديد فقط')+card('حداثة المرجع',p.maxAgeSeconds+' ثانية','عند تجاوزها تُرفض معاملات السعر')+card('احتياطي نقدي',money(l.minCash),'جنيه')+card('حد تباعد المصادر',l.maxDivergenceBps+' bps','يفصل التسعير عند التجاوز')+card('تنبيه تركيز مورد',l.maxSupplierPct+'%','حد تنبيه وليس قيد شراء تلقائي')+card('حد هامش التكلفة',l.minGrossMarginBps<0?'معطل':l.minGrossMarginBps+' bps','للحجوزات الجديدة فوق تكلفة الدفتر')+'</div>'+(can?eForm('pricePolicy','اقتراح سياسة تسعير',number('علاوة السوق لكل جرام (جنيه)','localPremium',p.localPremium/100)+number('هامش البيع للجرام (جنيه)','sellMarkup',p.sellMarkup/100)+number('خصم إعادة الشراء للجرام (جنيه)','buybackDiscount',p.buybackDiscount/100)+number('صلاحية الحجز ثانية','quoteSeconds',p.quoteSeconds,20,120,1)+number('صلاحية المرجع ثانية','maxAgeSeconds',p.maxAgeSeconds,60,86400,1)+select('تعديل علاوة منتج واحد','sku',[['','لا تغيير'],...productOptions()])+number('علاوة القطعة المختارة جنيه','premium',0)+field('سبب الاقتراح','note','text','ضبط سياسة تجريبية'))+eForm('riskPolicy','اقتراح حدود مخاطر',number('الاحتياطي النقدي جنيه','minCash',l.minCash/100,0,10000000000)+number('حد تنبيه تركيز المورد %','maxSupplierPct',l.maxSupplierPct,1,100,1)+number('حد فرق مصدرين (bps)','maxDivergenceBps',l.maxDivergenceBps,1,5000,1)+number('حد هامش التكلفة bps (-1 معطل)','minGrossMarginBps',l.minGrossMarginBps??-1,-1,5000,1)+field('سبب الاقتراح','note','text','ضبط حدود المحاكاة')):'')+'</section><section class="section">'+head('سجل المقترحات')+((state.policyProposals||[]).slice().reverse().map(x=>'<div class="card"><h3>'+esc(x.kind)+' · '+esc(eStatus(x.status))+'</h3><p>'+esc(x.id)+' · '+esc(x.note)+'</p><pre>'+esc(JSON.stringify(x.values,null,2))+'</pre>'+(x.status==='PENDING'&&canAction('policyReview')?eForm('policyReview','قرار المراجع المالي',select('القرار','decision',[['APPROVED','اعتماد تدريبي'],['REJECTED','رفض']])+field('السبب','note','text','نتيجة مراجعة التمرين'),x.id):'')+'</div>').join('')||empty('لا توجد مقترحات'))+'</section><section class="section"><div class="card"><h3>فحص سلسلة سجل الخادم</h3><p>فحص SHA-256 للعمليات المعتمدة؛ لا يعد تخزينًا غير قابل للتعديل أو ختمًا خارجيًا.</p>'+(serverMode&&teamMode?btn('فحص السلسلة','auditChain','outline full'):'<p>السلسلة متاحة في خادم الفريق فقط، وليست في المعاينة المحلية.</p>')+'<div id="chain-result"></div></div></section>';
+ return '<div class="hero-brand"><h2>ORLINE CONTROL</h2><p>تسعير وحدود مخاطر · اقتراح واعتماد مستقل</p></div><section class="section"><div class="grid">'+card('سياسة السعر',esc(p.id),'المرجع لا يصبح حديثًا بمجرد تعديل السياسة')+card('علاوة محلية/جرام',money(p.localPremium),'جنيه')+card('هامش بيع/جرام',money(p.sellMarkup),'جنيه')+card('خصم شراء/جرام',money(p.buybackDiscount),'جنيه')+card('مدة العرض',p.quoteSeconds+' ثانية','للجديد فقط')+card('حداثة المرجع',p.maxAgeSeconds+' ثانية','عند تجاوزها تُرفض معاملات السعر')+card('احتياطي نقدي',money(l.minCash),'جنيه')+card('حد تباعد المصادر',l.maxDivergenceBps+' bps','يفصل التسعير عند التجاوز')+card('تنبيه تركيز مورد',l.maxSupplierPct+'%','حد تنبيه وليس قيد شراء تلقائي')+card('حد هامش التكلفة',(l.minGrossMarginBps??0)+' bps','لا حجز جديد تحت تكلفة الدفتر')+'</div>'+(can?eForm('pricePolicy','اقتراح سياسة تسعير',number('علاوة السوق لكل جرام (جنيه)','localPremium',p.localPremium/100)+number('هامش البيع للجرام (جنيه)','sellMarkup',p.sellMarkup/100)+number('خصم إعادة الشراء للجرام (جنيه)','buybackDiscount',p.buybackDiscount/100)+number('صلاحية الحجز ثانية','quoteSeconds',p.quoteSeconds,20,120,1)+number('صلاحية المرجع ثانية','maxAgeSeconds',p.maxAgeSeconds,60,86400,1)+select('تعديل علاوة منتج واحد','sku',[['','لا تغيير'],...productOptions()])+number('علاوة القطعة المختارة جنيه','premium',0)+field('سبب الاقتراح','note','text','ضبط سياسة تجريبية'))+eForm('riskPolicy','اقتراح حدود مخاطر',number('الاحتياطي النقدي جنيه','minCash',l.minCash/100,0,10000000000)+number('حد تنبيه تركيز المورد %','maxSupplierPct',l.maxSupplierPct,1,100,1)+number('حد فرق مصدرين (bps)','maxDivergenceBps',l.maxDivergenceBps,1,5000,1)+number('حد هامش التكلفة bps (0 = لا بيع تحت التكلفة)','minGrossMarginBps',Math.max(0,l.minGrossMarginBps??0),0,5000,1)+field('سبب الاقتراح','note','text','ضبط حدود المحاكاة'))+eForm('referencePolicy','اقتراح سعر مرجعي · يحتاج مراجعًا مستقلًا',number('السعر المرجعي EGP/g','ref',state.price.ref/100,1,1000000)+field('سبب الاقتراح','note','text','تحديث المرجع التدريبي')):'')+'</section><section class="section">'+head('سجل المقترحات')+((state.policyProposals||[]).slice().reverse().map(x=>'<div class="card"><h3>'+esc(x.kind)+' · '+esc(eStatus(x.status))+'</h3><p>'+esc(x.id)+' · '+esc(x.note)+'</p><pre>'+esc(JSON.stringify(x.values,null,2))+'</pre>'+(x.status==='PENDING'&&canAction('policyReview')?eForm('policyReview','قرار المراجع المالي',select('القرار','decision',[['APPROVED','اعتماد تدريبي'],['REJECTED','رفض']])+field('السبب','note','text','نتيجة مراجعة التمرين'),x.id):'')+'</div>').join('')||empty('لا توجد مقترحات'))+'</section><section class="section"><div class="card"><h3>فحص سلسلة سجل الخادم</h3><p>فحص SHA-256 للعمليات المعتمدة؛ لا يعد تخزينًا غير قابل للتعديل أو ختمًا خارجيًا.</p>'+(serverMode&&teamMode?btn('فحص السلسلة','auditChain','outline full'):'<p>السلسلة متاحة في خادم الفريق فقط، وليست في المعاينة المحلية.</p>')+'<div id="chain-result"></div></div></section>';
 }
 function settlementPanel(){
  const day=settlementDay||cairoDay(state.now),expected=expectedSettlement(state,day);
@@ -464,22 +473,41 @@ async function enterpriseForm(key,d,f,raw){
  if(key==='settlementDate'){settlementDay=d.day;render();return true;}
  if(key==='settlementCreate'){const rows=(d.rows||'').split(/\r?\n/).filter(v=>v.trim()).map(line=>{const c=line.split(',').map(v=>v.trim());if(c.length!==4)throw Error('كل سطر يحتاج 4 حقول');return {ref:c[0],event:c[1].toUpperCase(),amount:cents(c[2]),fee:cents(c[3])};});await act('settlementCreate',{day:d.day,note:d.note,rows});render();toast('تم تسجيل كشف الاختبار');return true;}
  if(key==='ceoDate'){ceoDate=d.day;render();return true;}
- if(key==='skuCalc'){const params={mg:mgs(d.mg),bps:Math.round(Number(d.bps)*100)};for(const k of ['sale','cost','fixedFee','packing','inspection','delivery','loss','cac','taxReserve','fixed'])params[k]=cents(d[k]);const m=skuEconomics(params);document.querySelector('#sku-result').innerHTML='<div class="result"><h3>مساهمة الوحدة</h3><div class="metric">'+money(m.contribution)+' EGP</div><p>متغيرات '+money(m.variable)+' · مساهمة/جرام '+money(m.perGram)+' · '+num(m.contributionPct)+'%</p><p>تعادل شهري: '+(m.breakEvenPieces===null?'غير متاح بهامش غير موجب':num(m.breakEvenPieces)+' قطعة / '+num(m.breakEvenGrams)+' جرام')+'</p></div>';return true;}
+ if(key==='skuCalc'){const params={mg:mgs(d.mg),purity:Number(d.purity),bps:Math.round(Number(d.bps)*100)};for(const k of ['sale','cost','fixedFee','packing','inspection','delivery','loss','cac','taxReserve','fixed'])params[k]=cents(d[k]);const m=skuEconomics(params);document.querySelector('#sku-result').innerHTML='<div class="result"><h3>مساهمة الوحدة</h3><div class="metric">'+money(m.contribution)+' EGP</div><p>متغيرات '+money(m.variable)+' · '+num(m.contributionPct)+'%</p><p>مساهمة/جرام إجمالي '+money(m.perGrossGram)+' · مساهمة/جرام خالص '+(m.perFineGram===null?'—':money(m.perFineGram))+' · الوزن الخالص '+grams(m.fineMg??0)+'</p>'+(m.contribution<=0?'<p class="smalltext">المساهمة سالبة أو صفر بالقيم المدخلة؛ راجع السعر والتكلفة والرسوم.</p>':'')+'<p>تعادل شهري: '+(m.breakEvenPieces===null?'غير متاح بهامش غير موجب':num(m.breakEvenPieces)+' قطعة / '+num(m.breakEvenGrams)+' جرام إجمالي / '+num(m.breakEvenFineGrams)+' جرام خالص')+'</p></div>';return true;}
  if(key==='researchCreate'){const metrics=researchWeights[researchType]?Object.fromEntries(researchWeights[researchType].map(([k])=>[k,Number(d[k])])):researchType==='competitor'?{mg:mgs(d.mg),sell:cents(d.sell),buyback:cents(d.buyback),fee:cents(d.fee),deliveryDays:Number(d.deliveryDays)}:{segment:d.segment,barrier:d.barrier,responses:Number(d.responses)};await act('researchCreate',{type:researchType,name:d.name,evidence:d.evidence,observedOn:d.observedOn,metrics});render();toast('تم تسجيل الملاحظة التدريبية');return true;}
  if(key==='forecast'){
   const cfg=Object.fromEntries(Object.entries(d).map(([k,v])=>[k,Number(v)]));cfg.growth/=100;cfg.buyShare/=100;latestMatrix=scenarioMatrix(cfg,projectFinance);if(d.scenario==='conservative'){cfg.volume*=.7;cfg.sell=cfg.cost+(cfg.sell-cfg.cost)*.8;cfg.marketing*=1.15;}if(d.scenario==='upside')cfg.volume*=1.3;
   document.querySelector('#forecast-result').innerHTML=renderForecast(projectFinance(cfg))+'<section class="section">'+head('مصفوفة 12 سيناريو لرأس المال',btn('تصدير المصفوفة','exportMatrix','outline small'))+'<p>5، 10، 15، 20 مليون جنيه. متحفظ: حجم وهامش البيع قبل المتغيرات -25%، أساسي، ومتفائل: حجم +25%. نفس تكلفة التأسيس والمخزون المدخلين.</p><div class="card tablewrap"><table class="table"><tr><th>رأس المال</th><th>السيناريو</th><th>نتيجة 36 شهر</th><th>أقل نقد</th><th>أكبر فجوة</th><th>أول شهر عجز</th></tr>'+latestMatrix.map(r=>'<tr><td>'+num(r.capital)+'</td><td>'+esc(r.name)+'</td><td>'+num(r.profit36)+'</td><td>'+num(r.minCash)+'</td><td>'+num(r.maxGap)+'</td><td>'+(r.firstGapMonth===null?'—':r.firstGapMonth)+'</td></tr>').join('')+'</table></div></section>';return true;
  }
- if(key==='coverageLab'){const r=coverageStress({obligationMg:mgs(d.obligation),coveredMg:mgs(d.covered),price:cents(d.price),cash:cents(d.cash)}),names={ '1_DAY':'يوم واحد','3_DAYS':'3 أيام','7_DAYS':'7 أيام','FULL':'كل الالتزام'};document.querySelector('#coverage-result').innerHTML='<div class="result"><h3>اختبار افتراضي فقط</h3><p>نسبة الوزن المغطى: '+(r.ratio===null?'لا التزام':r.ratio.toFixed(2)+'%')+' · نقص الغطاء الكلي '+grams(r.coverageGap)+'</p><div class="tablewrap"><table class="table"><tr><th>الضغط</th><th>الوزن المطلوب</th><th>فجوة وزن</th><th>فائض/عجز نقد</th><th>مع سعر +8%</th></tr>'+r.scenarios.map(x=>'<tr><td>'+names[x.period]+' / '+x.pct+'%</td><td>'+grams(x.mg)+'</td><td>'+grams(x.weightGap)+'</td><td>'+money(x.cashSurplus)+'</td><td>'+money(x.priceUp8Surplus)+'</td></tr>').join('')+'</table></div><p>سيناريوهات مستقلة وليست تراكمية. البيع النقدي منفصل عن استرداد الوزن. لا تحتسب ذهب العملاء سيولة، ولا تنشئ التزامات فعلية.</p></div>';return true;}
+ if(key==='coverageLab'){
+  const result=coverageStress({
+   obligationMg:mgs(d.obligation),coveredMg:mgs(d.covered),price:cents(d.price),cash:cents(d.cash),
+  });
+  const names={'1_DAY':'يوم واحد','3_DAYS':'3 أيام','7_DAYS':'7 أيام','FULL':'كل الالتزام'};
+  const ratio=result.ratio===null?'لا التزام':result.ratio.toFixed(2)+'%';
+  const rows=result.scenarios.map(x=>`<tr>
+   <td>${names[x.period]} / ${x.pct}%</td><td>${grams(x.mg)}</td><td>${grams(x.weightGap)}</td>
+   <td>${money(x.cashSurplus)}</td><td>${money(x.priceUp8Surplus)}</td><td>${money(x.priceDown8Surplus)}</td>
+  </tr>`).join('');
+  document.querySelector('#coverage-result').innerHTML=`<div class="result"><h3>اختبار افتراضي فقط</h3>
+   <p>نسبة الوزن المغطى: ${ratio} · نقص الغطاء الكلي ${grams(result.coverageGap)}</p>
+   <div class="tablewrap"><table class="table"><tr>
+    <th>الضغط</th><th>الوزن المطلوب</th><th>فجوة وزن</th><th>فائض/عجز نقد</th>
+    <th>مع ارتفاع السعر 8%</th><th>مع انخفاض السعر 8%</th>
+   </tr>${rows}</table></div>
+   <p>سيناريوهات مستقلة وليست تراكمية. البيع النقدي منفصل عن استرداد الوزن. لا تحتسب ذهب العملاء سيولة، ولا تنشئ التزامات فعلية.</p></div>`;
+  return true;
+ }
  if(key==='stress'){
   const payout=cents(d.payout),free=state.liquidity?.free??0;document.querySelector('#stress-result').innerHTML='<div class="result">'+[1,1.5,2,3,4].map(m=>'<div class="listrow"><span>ضغط × '+m+'</span><strong class="'+(free>=payout*m?'pos':'neg')+'">'+money(free-payout*m)+' EGP</strong></div>').join('')+'<p>فائض/عجز دون افتراض بيع المخزون أو تسهيلات.</p></div>';return true;
  }
  if(key==='gift'){
-  const q=await act('giftQuote',{productId:d.productId,qty:Number(d.qty),branchId:d.branchId,recipient:d.recipient,message:d.message});render();showQuote(q);return true;
+  const q=await reserve('giftQuote',{productId:d.productId,qty:Number(d.qty),branchId:d.branchId,recipient:d.recipient,message:d.message});render();showQuote(q);return true;
  }
  const map={
   pricePolicy:['policyPropose',{kind:'PRICING',localPremium:cents(d.localPremium),sellMarkup:cents(d.sellMarkup),buybackDiscount:cents(d.buybackDiscount),quoteSeconds:Number(d.quoteSeconds),maxAgeSeconds:Number(d.maxAgeSeconds),sku:d.sku,premium:cents(d.premium),note:d.note}],
   riskPolicy:['policyPropose',{kind:'RISK',minCash:cents(d.minCash),maxSupplierPct:Number(d.maxSupplierPct),maxDivergenceBps:Number(d.maxDivergenceBps),minGrossMarginBps:Number(d.minGrossMarginBps),note:d.note}],
+  referencePolicy:['policyPropose',{kind:'REFERENCE',ref:cents(d.ref),note:d.note}],
   policyReview:['policyReview',{id:f.dataset.id,decision:d.decision,note:d.note}],
   settlementReview:['settlementReview',{id:f.dataset.id,note:d.note}],
   readinessSubmit:['readinessSubmit',{key:d.key,ref:d.ref}],
@@ -521,4 +549,6 @@ actions.academyFlash=b=>{acUI.flashIndex=(acUI.flashIndex||0)+(b.dataset.id==='-
 actions.academyPrint=()=>{if(!acSummary(state.academyProgress).certified)throw Error('أكمل متطلبات التخرج');if(typeof window.print!=='function')throw Error('الطباعة غير متاحة في هذه المعاينة');window.print()};
 actions.deleteFamilyGoal=async b=>{await act('deleteFamilyGoal',{id:b.dataset.id});render()};
 function goldIqPanel(){const h=state.priceHistory||[],last=h.at(-1),prev=h.at(-2),gap=state.price.divergenceBps,spread=(state.price.ask-state.price.bid)*100/state.price.ref;const quality=state.price.paused?'متوقف':gap===undefined?'مصدر تدريبي واحد':gap<=state.limits.maxDivergenceBps?'توافق تجريبي':'خارج الحد';return '<section class="section"><div class="card"><h3>Gold IQ · جودة البيانات</h3><div class="row"><span class="badge '+(state.price.paused?'red':'ok')+'">'+quality+'</span><span class="subtle">محاكاة وليست إشارة شراء</span></div><p>فرق الشراء والبيع '+spread.toFixed(2)+'%' +(prev&&last?' · تغير آخر مرجع '+((last.ref-prev.ref)*100/prev.ref).toFixed(2)+'%':'')+'</p><p>لا توجد بيانات أخبار حية أو درجة توقع للصعود والهبوط.</p></div></section>'}
-init().catch(e=>{app.textContent='تعذر تشغيل ORLINE: '+e.message});
+// Modules are loaded and evaluated: the start-up guard (boot.js) hands over to the app's own error handling.
+globalThis.ORLINE_BOOT?.ready();
+init().catch(e=>{if(globalThis.ORLINE_BOOT)globalThis.ORLINE_BOOT.fail(e&&e.message);else app.textContent='تعذر تشغيل ORLINE: '+e.message});

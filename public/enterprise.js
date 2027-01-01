@@ -2,7 +2,7 @@ import {acProgressAction} from './academy-engine.js';
 import {initialState,snapshot,dispatch,portfolioSummary,metalValue,fineMg,products,uid,VERSION,expire,defaultPricePolicy,applyPricePolicy} from './core.js';
 import {researchMetrics,cairoDay} from './analytics.js';
 import {launchRequirements} from './reports.js';
-import {integerControl,reconcileGateway} from './controls.js';
+import {integerControl,reconcileGateway,quoteIntent} from './controls.js';
 import {noticeFeed} from './notices.js';
 // All records are training data, not real gold, payments, identity verification or regulatory approval.
 const eMust=(v,msg)=>{if(!v)throw new Error(msg)};
@@ -10,8 +10,9 @@ const eInt=(v,min,max,label)=>{eMust(Number.isSafeInteger(v)&&v>=min&&v<=max,lab
 const eTxt=(v,max=120)=>String(v??'').trim().slice(0,max);
 const eId=prefix=>prefix+'-'+uid().replace(/-/g,'').slice(0,12).toUpperCase();
 const eLocal={id:'demo',role:'demo',name:'مستخدم المحاكاة'};
+const MAX_OPEN_QUOTES=3;
 export const roleNames={demo:'محاكاة حرة',cashier:'كاشير الفرع',customer:'عميل',merchant:'تاجر',supplier:'مورد',buyer:'مشتريات',inventory:'مراقب مخزون',finance:'مالية',manager:'مدير',compliance:'امتثال',auditor:'مراجع'};
-const retailActions=['profile','quote','cancelQuote','payDemo','paymentStart','paymentConfirm','paymentCancel','addGold','removeGold','buybackRequest','acceptBuyback','buybackCancel','alert','deleteAlert','goal','deleteGoal','ticket','giftQuote','familyGoal','learn','invoiceImport','deleteFamilyGoal','kycRequest','deliverySelect'];
+const retailActions=['profile','quote','cancelQuote','paymentStart','paymentConfirm','paymentCancel','addGold','removeGold','buybackRequest','acceptBuyback','buybackCancel','alert','deleteAlert','goal','deleteGoal','ticket','giftQuote','familyGoal','learn','invoiceImport','deleteFamilyGoal','kycRequest','deliverySelect'];
 const roleActions={
  customer:retailActions,
  merchant:[...retailActions,'tradeRequest','tradeAccept'],
@@ -27,13 +28,13 @@ const roleActions={
 export function permitted(actor,action){return action==='noticeRead'||action==='noticeReadAll'||(Object.hasOwn(roleNames,actor.role)&&['academyRead','academyBookmark','academyQuiz'].includes(action))||actor.role==='demo'||(roleActions[actor.role]||[]).includes(action)}
 const financeAccounts=['cash','inventory','receivable','supplierPayable','customerAdvance','revenue','cogs','expense','equity'];
 export function ensureEnterprise(s){
- if(s.enterpriseVersion===1){s.version=VERSION;s.academyProgress??=[];s.launchEvidence??=[];s.paymentIntents??=[];s.noticeReads??=[];s.researchRecords??=[];s.custodyTransfers??=[];s.pricePolicy??=defaultPricePolicy();s.policyProposals??=[];s.gatewaySettlements??=[];s.limits.minGrossMarginBps??=-1;
+ if(s.enterpriseVersion===1){s.version=VERSION;s.academyProgress??=[];s.launchEvidence??=[];s.paymentIntents??=[];s.noticeReads??=[];s.researchRecords??=[];s.custodyTransfers??=[];s.pricePolicy??=defaultPricePolicy();s.policyProposals??=[];s.gatewaySettlements??=[];s.limits.minGrossMarginBps??=0;if(s.limits.minGrossMarginBps<0)s.limits.minGrossMarginBps=0;
   for(const o of s.orders){o.refundStatus??=s.refunds.find(f=>f.orderId===o.id&&['PENDING','REFUNDED'].includes(f.status))?.status||null;o.channel??=s.quotes.find(q=>q.id===o.quoteId)?.channel||'APP_DEMO';}
   return s;}
  s.enterpriseVersion=1;s.version=VERSION;s.academyProgress=[];s.launchEvidence=[];s.paymentIntents=[];s.noticeReads=[];s.researchRecords=[];s.custodyTransfers=[];s.pricePolicy??=defaultPricePolicy();s.policyProposals=[];s.gatewaySettlements=[];
  s.suppliers=[{id:'supplier-a',name:'مورد تدريبي A',verified:false},{id:'supplier-b',name:'مورد تدريبي B',verified:false},{id:'supplier-c',name:'مورد تدريبي C',verified:false}];
  s.branches=[{id:'SOHAG',name:'سوهاج — تدريبي'}];
- s.rfqs=[];s.supplierQuotes=[];s.purchaseOrders=[];s.tradeRequests=[];s.refunds=[];s.counts=[];s.incidents=[];s.journal=[];s.familyGoals=[];s.lessons=[];s.kyc=[];s.cases=[];s.supportReplies=[];s.marketing=[];s.priceHistory=[{at:s.price.at,ref:s.price.ref}];s.goldMovements=[];s.limits={minCash:50000000,maxSupplierPct:60,maxDivergenceBps:100,minGrossMarginBps:-1};s.frozen=false;
+ s.rfqs=[];s.supplierQuotes=[];s.purchaseOrders=[];s.tradeRequests=[];s.refunds=[];s.counts=[];s.incidents=[];s.journal=[];s.familyGoals=[];s.lessons=[];s.kyc=[];s.cases=[];s.supportReplies=[];s.marketing=[];s.priceHistory=[{at:s.price.at,ref:s.price.ref}];s.goldMovements=[];s.limits={minCash:50000000,maxSupplierPct:60,maxDivergenceBps:100,minGrossMarginBps:0};s.frozen=false;
  const inv=s.units.filter(x=>x.status!=='DELIVERED').reduce((a,u)=>a+u.cost,0);
  const advance=s.orders.filter(o=>o.status==='PAID_DEMO').reduce((a,o)=>a+o.total,0);
  ePost(s,'OPENING_DEMO','OPENING',[
@@ -147,13 +148,18 @@ export function gatewayHold(s){
 const controlsDuringReview=new Set(['settlementCreate','settlementReview','noticeRead','noticeReadAll','countOpen','countSubmit','closeApprove','incidentResolve','freezeOps','refundReject','closeDay']);
 const countLockActions=new Set(['paymentStart','paymentConfirm','posQuote','posPay','deliveryReturn','acceptBuyback','approvePO','refundRequest','dispatchDelivery','quote','payDemo','deliverDemo','settleBuybackDemo','receivePO','qcRelease','moveStock','transferReview','payPO','refundApprove','expense','giftQuote','tradeOffer','tradeAccept']);
 export function operate(s,action,p={},now=Date.now(),actor=eLocal){
- ensureEnterprise(s);expireEnterprise(s,now);eMust(s.mode==='DEMO','الإنتاج الحقيقي غير متاح');eMust(permitted(actor,action),'هذه الصلاحية غير متاحة لهذا الدور');
+ ensureEnterprise(s);expireEnterprise(s,now);eMust(s.mode==='DEMO','الإنتاج الحقيقي غير متاح');
+ // Direct payDemo is a self-declared payment: only the single-user simulation may use it. Team accounts pay through a sandbox payment session so settlement can match it.
+ eMust(action!=='payDemo'||actor.role==='demo','في وضع الفريق أكمل الدفع عبر جلسة الدفع التجريبية');
+ eMust(permitted(actor,action),'هذه الصلاحية غير متاحة لهذا الدور');
  if(['academyRead','academyBookmark','academyQuiz'].includes(action))return acProgressAction(s,action,p,now,actor);
  if(countLockActions.has(action)){
   eMust(!s.frozen&&!s.counts.some(c=>['OPEN','SUBMITTED'].includes(c.status)),'حركة الذهب والنقد متوقفة للمراجعة أو الجرد');
   if(action!=='deliveryReturn')eMust(operationalReview(s).ok,'توجد فروق في السجل الإلكتروني؛ راجع الجرد والدفتر');
  }
  if(action==='simulatePrice'&&p.paused!==true&&(s.price.feedDivergenceHold===true||(s.price.paused&&Number.isFinite(s.price.divergenceBps)&&s.price.divergenceBps>s.limits.maxDivergenceBps)))throw Error('يلزم تحديث مصدرين متوافقين قبل استئناف السعر التجريبي');
+ // Moving the reference price changes every quote: team accounts need a REFERENCE proposal and an independent reviewer. Pausing stays a one-person safety action.
+ if(action==='simulatePrice'&&actor.role!=='demo'&&p.paused!==true)throw Error('تغيير السعر المرجعي يحتاج مقترحًا ومراجعًا مستقلًا');
  if(gatewayHold(s)&&['paymentStart','paymentConfirm','payDemo'].includes(action)){
   const i=s.paymentIntents.find(x=>x.id===p.id),already=s.orders.some(x=>x.quoteId===p.quoteId);
   if(action==='paymentStart'||(action==='paymentConfirm'&&i?.status==='OPEN'&&p.outcome==='APPROVE')||(action==='payDemo'&&!already))throw Error('الدفع التجريبي موقوف بسبب فرق تسوية يحتاج مراجعة');
@@ -161,6 +167,14 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  const lists={cancelQuote:['quotes','quoteId'],payDemo:['quotes','quoteId'],removeGold:['portfolio','id'],acceptBuyback:['buybacks','id'],buybackCancel:['buybacks','id'],deleteAlert:['alerts','id'],deleteGoal:['goals','id'],deleteFamilyGoal:['familyGoals','id']};
  if(lists[action])eCheckOwner(s,actor,lists[action][0],p[lists[action][1]]);
  if(action==='payDemo'){const q=s.quotes.find(x=>x.id===p.quoteId);eMust(!['POS_DEMO','B2B_DEMO'].includes(q.channel),'أكمل الدفع من قناة الطلب الأصلية');eMust(!s.paymentIntents.some(i=>i.quoteId===q.id&&i.status==='OPEN'),'أكمل جلسة الدفع التجريبية المفتوحة');}
+ if(['quote','giftQuote'].includes(action)&&actor.role!=='demo'){
+  // Self-service reservations: a retried request returns the same quote, and one account cannot hold most of the stock.
+  const requestId=p.requestId==null?null:eTxt(p.requestId,64);
+  eMust(requestId===null||/^[A-Za-z0-9-]{8,64}$/.test(requestId),'معرّف الطلب غير صالح');
+  if(requestId){const same=s.quotes.find(x=>x.ownerId===actor.id&&x.requestId===requestId);if(same){eMust(same.requestIntent?same.requestIntent===quoteIntent(action,p):same.productId===p.productId&&same.qty===Number(p.qty),'معرّف الطلب مستخدم لطلب مختلف');return same;}}
+  const open=s.quotes.filter(x=>x.ownerId===actor.id&&x.status==='OPEN'&&now<x.expiresAt&&!['POS_DEMO','B2B_DEMO'].includes(x.channel)).length;
+  eMust(open<(s.limits.maxOpenQuotes??MAX_OPEN_QUOTES),'لديك حجوزات مفتوحة كثيرة؛ أكمل أو ألغِ حجزًا قبل طلب جديد');
+ }
  if(action==='acceptBuyback'){const b=s.buybacks.find(x=>x.id===p.id);eMust(s.cash-committedCash(s)-s.limits.minCash>=(b?.final??Infinity),'السيولة الحرة بعد الاحتياطي لا تكفي لاعتماد طلب جديد');}
  const beforeUnits=Object.fromEntries(s.units.map(u=>[u.id,u.status]));
  const beforeOrders=new Set(s.orders.map(o=>o.id));
@@ -171,14 +185,15 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  let r;
  switch(action){
  case 'policyPropose':{
-  const kind=p.kind;eMust(['PRICING','RISK'].includes(kind),'نوع السياسة غير صالح');
+  const kind=p.kind;eMust(['PRICING','RISK','REFERENCE'].includes(kind),'نوع السياسة غير صالح');
   eMust(!s.policyProposals.some(x=>x.kind===kind&&x.status==='PENDING'),'يوجد مقترح قائم لنفس السياسة');
   const note=eTxt(p.note,180);eMust(note.length>=5,'سجل سبب التعديل');
   let values;
   if(kind==='PRICING'){
    const sku=String(p.sku||''),premiums={...s.pricePolicy.skuPremiums};if(sku){eMust(products.some(x=>x.id===sku),'SKU غير موجود');premiums[sku]=eInt(p.premium,0,10000000,'علاوة القطعة');}
    values={localPremium:eInt(p.localPremium,0,1000000,'علاوة السوق للجرام'),sellMarkup:eInt(p.sellMarkup,0,1000000,'هامش البيع'),buybackDiscount:eInt(p.buybackDiscount,0,1000000,'خصم الشراء'),quoteSeconds:eInt(p.quoteSeconds,20,120,'صلاحية الحجز'),maxAgeSeconds:eInt(p.maxAgeSeconds,60,86400,'صلاحية المرجع'),skuPremiums:premiums};
-  }else values={minCash:eInt(p.minCash,0,1e12,'الاحتياطي'),maxSupplierPct:eInt(p.maxSupplierPct,1,100,'تركيز المورد'),maxDivergenceBps:eInt(p.maxDivergenceBps,1,5000,'فرق المصدرين'),minGrossMarginBps:eInt(p.minGrossMarginBps??-1,-1,5000,'حد هامش التكلفة')};
+  }else if(kind==='REFERENCE')values={ref:eInt(p.ref,100,100000000,'السعر المرجعي')};
+  else values={minCash:eInt(p.minCash,0,1e12,'الاحتياطي'),maxSupplierPct:eInt(p.maxSupplierPct,1,100,'تركيز المورد'),maxDivergenceBps:eInt(p.maxDivergenceBps,1,5000,'فرق المصدرين'),minGrossMarginBps:eInt(p.minGrossMarginBps??0,0,5000,'حد هامش التكلفة')};
   const row={id:eId('POL'),kind,values,note,status:'PENDING',createdBy:actor.id,at:now,simulation:true};s.policyProposals.push(row);r=row;break;
  }
  case 'policyReview':{
@@ -187,6 +202,11 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
   row.status=p.decision;row.reviewedBy=reviewer;row.reviewedAt=now;row.reviewNote=note;
   if(row.status==='APPROVED'){
    if(row.kind==='PRICING'){s.pricePolicy={id:row.id,...structuredClone(row.values)};s.price=applyPricePolicy(s.price,s.pricePolicy);}
+   else if(row.kind==='REFERENCE'){
+    // Same divergence hold as a direct update: an approved proposal cannot bypass a two-source mismatch.
+    eMust(!(s.price.feedDivergenceHold===true||(s.price.paused&&Number.isFinite(s.price.divergenceBps)&&s.price.divergenceBps>s.limits.maxDivergenceBps)),'يلزم تحديث مصدرين متوافقين قبل استئناف السعر التجريبي');
+    dispatch(s,'simulatePrice',{ref:row.values.ref,paused:false},now);s.price.source='مرجع معتمد · '+row.id;s.priceHistory.push({at:now,ref:s.price.ref,paused:false,proposalId:row.id});
+   }
    else{s.limits={...s.limits,...row.values};if(Number.isFinite(s.price.divergenceBps)&&s.price.divergenceBps>s.limits.maxDivergenceBps){
     s.price.paused=true;s.price.feedDivergenceHold=true;for(const q of s.quotes.filter(x=>x.status==='OPEN'))dispatch(s,'cancelQuote',{quoteId:q.id},now);
    }}
@@ -218,6 +238,8 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  case 'paymentStart':{
   const q=eCheckOwner(s,actor,'quotes',p.quoteId);eMust(q.status==='OPEN'&&now<q.expiresAt&&!s.price.paused,'انتهى الحجز أو توقف التسعير');
   eMust(!['POS_DEMO','B2B_DEMO'].includes(q.channel),'أكمل من قناة الطلب الأصلية');
+  // Same freshness rule as quote and the final payment step: do not open a session on a reference older than the policy allows.
+  eMust(now-s.price.at<(s.price.maxAgeSeconds??86400)*1000,'حدّث سعر المحاكاة أولاً');
   const existing=s.paymentIntents.find(i=>i.quoteId===q.id&&i.status==='OPEN');if(existing){r=existing;break;}
   const item={id:eId('PAY'),provider:'ORLINE_SANDBOX',providerRef:eId('SIM'),quoteId:q.id,ownerId:q.ownerId,amount:q.total,currency:'EGP',status:'OPEN',at:now,updatedAt:now,expiresAt:q.expiresAt,simulation:true};
   s.paymentIntents.push(item);r=item;break;
@@ -440,6 +462,7 @@ export function operate(s,action,p={},now=Date.now(),actor=eLocal){
  for(const k of ['quotes','orders','buybacks','portfolio','alerts','goals','tickets']){
   for(const x of s[k])if(!beforeIds.has(x.id)&&!x.ownerId)x.ownerId=actor.id;
  }
+ if(['quote','giftQuote'].includes(action)&&actor.role!=='demo'&&p.requestId!=null){r.requestId=eTxt(p.requestId,64);r.requestIntent=quoteIntent(action,p);}
  for(const o of s.orders)if(!beforeOrders.has(o.id)){
   const q=s.quotes.find(x=>x.id===o.quoteId);o.ownerId=q?.ownerId||actor.id;if(q?.gift)o.gift=structuredClone(q.gift);o.deliveryMode??='PICKUP';o.channel??=q?.channel||'APP_DEMO';o.refundStatus??=null;
   ePost(s,'CUSTOMER_PAYMENT',o.id,[['cash',o.total,0],['customerAdvance',0,o.total]],now,actor);

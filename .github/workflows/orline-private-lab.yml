@@ -1,10 +1,19 @@
-# Optional private repository CI; not run in this workspace. Never uploads to app stores.
+# Private debug builds and native simulator launch evidence; never publishes to stores.
 name: ORLINE private lab builds
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: Native targets to build and launch (tests always run)
+        type: choice
+        options: [all, android, ios]
+        default: all
+permissions:
+  contents: read
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,8 +23,10 @@ jobs:
       - run: npm test
       - run: node scripts/load-lab.mjs 100
   android-debug:
-    runs-on: ubuntu-latest
+    if: ${{ inputs.targets != 'ios' }}
+    runs-on: ubuntu-24.04
     needs: tests
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +37,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -35,9 +49,53 @@ jobs:
         with:
           name: orline-debug-apk
           path: native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Record APK checksum
+        run: |
+          mkdir -p evidence/android
+          sha256sum native/android/app/build/outputs/apk/debug/app-debug.apk | tee evidence/android/apk-sha256-build.txt
+      # Run #3: hand-made AVD failed in avdmanager ("AVD not created" / null) before any boot.
+      # Use the maintained emulator runner, which creates the AVD, waits for boot and shuts down.
+      # Run #4 (53118125805): AVD created, then the emulator stopped with
+      # "Not enough space to create userdata partition. Available: 6983.52 MB, need 7372.80 MB".
+      - name: Free runner disk space for the emulator
+        run: |
+          df -h / | tee evidence/android/disk-before.txt
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h / | tee evidence/android/disk-after.txt
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm | tee evidence/android/kvm.txt
+      - name: Android emulator launch, navigation and retry smoke (offline demo)
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: orline-api35
+          force-avd-creation: true
+          disk-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash scripts/android-emulator-smoke.sh
+      - name: Save Android simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orline-android-emulator-evidence
+          path: evidence/android/
+          if-no-files-found: ignore
   ios-simulator:
+    if: ${{ inputs.targets != 'android' }}
     runs-on: macos-latest
     needs: tests
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,3 +107,61 @@ jobs:
         with:
           name: orline-ios-simulator
           path: orline-ios-simulator.zip
+          if-no-files-found: error
+      - name: iPhone simulator launch smoke (offline demo)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/ios
+          git rev-parse HEAD > evidence/ios/commit.txt
+          xcodebuild -version > evidence/ios/xcode.txt
+          xcrun simctl list devices available -j > evidence/ios/devices.json
+          udid=$(python3 -c 'import json; d=json.load(open("evidence/ios/devices.json"))["devices"]; items=[x for k in sorted(d,reverse=True) if "iOS" in k for x in d[k] if x.get("isAvailable") and x["name"].startswith("iPhone")]; assert items,"No iPhone simulator available"; print(items[0]["udid"])')
+          echo "$udid" > evidence/ios/udid.txt
+          trap 'xcrun simctl shutdown "$udid" || true' EXIT
+          if ! xcrun simctl list devices booted -j | grep -Fq "$udid"; then
+            xcrun simctl boot "$udid"
+          fi
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" native/ios/build/Debug-iphonesimulator/ORLINE.app
+          xcrun simctl launch "$udid" com.orline.gold.demo | tee evidence/ios/launch.txt
+          pid=$(awk '/com.orline.gold.demo:/ {print $NF}' evidence/ios/launch.txt)
+          test -n "$pid"
+          sleep 20
+          xcrun simctl io "$udid" screenshot evidence/ios/home.png
+          test -s evidence/ios/home.png
+          ps -p "$pid" -o pid=,comm= | tee evidence/ios/process.txt
+          test -s evidence/ios/process.txt
+          xcrun simctl spawn "$udid" log show --last 1m --predicate 'process == "ORLINE"' > evidence/ios/app.log 2>&1 || true
+          echo 'App launched and process alive; screenshot captured. Inspect screenshot to verify UI; no transaction or connected-server assertions.' > evidence/ios/scope.txt
+      - name: Save iPhone simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orline-ios-simulator-evidence
+          path: evidence/ios/
+          if-no-files-found: ignore
+
+  ios-connected:
+    if: ${{ inputs.targets != 'android' }}
+    runs-on: macos-latest
+    needs: tests
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build debug simulator app for the local HTTPS lab origin
+        env:
+          ORLINE_SERVER_URL: https://localhost:8443/
+        run: node scripts/build-native-lab.mjs ios
+      - name: Connected-mode checks (503, dropped connection, healthy) on iPhone simulator
+        run: bash scripts/ios-connected-smoke.sh
+      - name: Save connected-mode evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orline-ios-connected-evidence
+          path: evidence/ios-connected/
+          if-no-files-found: ignore

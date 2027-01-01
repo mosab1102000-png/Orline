@@ -47,7 +47,9 @@ export function skuEconomics(p){
  const mg=check(p.mg,1,1000000,'وزن'),sale=check(p.sale,1,1e12,'بيع'),cost=check(p.cost,0,1e12,'شراء'),bps=check(p.bps,0,10000,'رسوم دفع');
  const fee=Number((BigInt(sale)*BigInt(bps)+5000n)/10000n),keys=['fixedFee','packing','inspection','delivery','loss','cac','taxReserve'],costs=Object.fromEntries(keys.map(k=>[k,check(p[k]??0,0,1e12,k)]));
  const variable=fee+Object.values(costs).reduce((n,v)=>n+v,0),contribution=sale-cost-variable,fixed=check(p.fixed??0,0,1e11,'ثابت شهري'),pieces=contribution>0?Math.ceil(fixed/contribution):null;
- return {mg,sale,cost,fee,...costs,variable,contribution,perGram:Math.round(contribution*1000/mg),contributionPct:contribution/sale*100,breakEvenPieces:pieces,breakEvenGrams:pieces===null?null:pieces*mg/1000};
+ // Optional purity (ppm, as in core.js): contribution per fine gram next to per gross gram. Absent purity keeps the previous output.
+ const purity=p.purity==null?null:check(p.purity,1,1000000,'عيار'),fine=purity===null?null:fineMg(mg,purity),perGrossGram=Math.round(contribution*1000/mg);
+ return {mg,purity,fineMg:fine,sale,cost,fee,...costs,variable,contribution,perGram:perGrossGram,perGrossGram,perFineGram:fine>0?Math.round(contribution*1000/fine):null,contributionPct:contribution/sale*100,breakEvenPieces:pieces,breakEvenGrams:pieces===null?null:pieces*mg/1000,breakEvenFineGrams:pieces===null||fine===null?null:pieces*fine/1000};
 }
 export function scenarioMatrix(cfg,project){
  return [5000000,10000000,15000000,20000000].flatMap(capital=>[['CONSERVATIVE',.75,.75],['BASE',1,1],['UPSIDE',1.25,1]].map(([name,vol,spread])=>{
@@ -78,9 +80,17 @@ export function coverageStress(p){
  const check=(x,min,max,label)=>{if(!Number.isSafeInteger(x)||x<min||x>max)throw Error(label+' غير صالح');return x;};
  const obligation=check(p.obligationMg,0,1e10,'التزام'),cover=check(p.coveredMg,0,1e10,'غطاء'),price=check(p.price,1,1e8,'سعر'),cash=check(p.cash,0,1e12,'نقد حر');
  const ratio=obligation?cover/obligation*100:null;
+ const higherPrice=Math.round(price*108/100);
+ const lowerPrice=Math.round(price*92/100);
  const scenarios=[['1_DAY',10],['3_DAYS',25],['7_DAYS',40],['FULL',100]].map(([period,pct])=>{
-  const mg=Math.round(obligation*pct/100),payout=metalValue(mg,1000000,price),stressed=metalValue(mg,1000000,Math.round(price*1.08));
-  return {period,pct,mg,payout,weightGap:Math.max(0,mg-cover),cashSurplus:cash-payout,priceUp8Surplus:cash-stressed};
+  const mg=Math.round(obligation*pct/100);
+  const payout=metalValue(mg,1000000,price);
+  return {
+   period,pct,mg,payout,weightGap:Math.max(0,mg-cover),
+   cashSurplus:cash-payout,
+   priceUp8Surplus:cash-metalValue(mg,1000000,higherPrice),
+   priceDown8Surplus:cash-metalValue(mg,1000000,lowerPrice),
+  };
  });
  return {ratio,coverageGap:Math.max(0,obligation-cover),scenarios};
 }

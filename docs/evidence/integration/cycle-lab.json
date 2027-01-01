@@ -1,0 +1,101 @@
+{
+ "steps": [
+  {
+   "name": "manager direct price change refused",
+   "ok": true
+  },
+  {
+   "name": "reference proposal approved by finance",
+   "ok": true,
+   "detail": 740000
+  },
+  {
+   "name": "open quote keeps its price after a reference change",
+   "ok": true
+  },
+  {
+   "name": "customer self-declared payDemo refused",
+   "ok": true
+  },
+  {
+   "name": "sandbox payment creates one order; repeated confirm returns the same order",
+   "ok": true
+  },
+  {
+   "name": "stock moved by exactly one unit",
+   "ok": true
+  },
+  {
+   "name": "lost-response retry returns the same quote",
+   "ok": true
+  },
+  {
+   "name": "refund creator cannot approve / customer cannot approve",
+   "ok": true
+  },
+  {
+   "name": "refund approved once: cash and stock restored",
+   "ok": true,
+   "detail": {
+    "cashBefore": 154543552,
+    "cash": 153761628
+   }
+  },
+  {
+   "name": "customer cannot mark delivery",
+   "ok": true
+  },
+  {
+   "name": "inventory delivers order 1",
+   "ok": true
+  },
+  {
+   "name": "quote above available stock refused",
+   "ok": true
+  },
+  {
+   "name": "4th open quote for one account refused",
+   "ok": true
+  },
+  {
+   "name": "customer-b does not see customer-a orders",
+   "ok": true
+  },
+  {
+   "name": "academy read recorded",
+   "ok": true
+  },
+  {
+   "name": "gateway settlement matches the sandbox payments",
+   "ok": true,
+   "detail": {
+    "create": 200,
+    "status": "MATCHED",
+    "issues": [],
+    "rows": 3,
+    "intentStatuses": [
+     "PAID",
+     "REFUNDED"
+    ]
+   }
+  },
+  {
+   "name": "server restart keeps orders and integrity",
+   "ok": true,
+   "detail": 2
+  },
+  {
+   "name": "count and close approved as MATCHED by a different person",
+   "ok": true,
+   "detail": {
+    "open": 200,
+    "submit": 200,
+    "close": "MATCHED",
+    "issues": []
+   }
+  }
+ ],
+ "passed": 18,
+ "total": 18,
+ "result": "PASS"
+}

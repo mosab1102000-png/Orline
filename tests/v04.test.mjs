@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sandboxPay} from './sandbox-pay.mjs';
 import {enterpriseState,operate,viewEnterprise,cashPosition,operationalReview,projectFinance,reconcileEnterprise,ensureEnterprise} from '../public/enterprise.js';
 const T=1700000000000, actor=(role,id=role)=>({role,id,name:id});
 const A={c:actor('customer','customer-a'),m:actor('manager'),i:actor('inventory'),f:actor('finance'),p:actor('cashier'),b:actor('buyer'),s:actor('supplier','supplier-a'),t:actor('merchant','merchant-a')};
 const op=(s,key,p={},a=A.c,dt=0)=>operate(s,key,p,T+dt,a);
-function order(s,role=A.c){const q=op(s,'quote',{productId:'bar1',qty:1},role);return op(s,'payDemo',{quoteId:q.id},role)}
+function order(s,role=A.c){const q=op(s,'quote',{productId:'bar1',qty:1},role);return sandboxPay(s,q.id,role,T)}
 function rf(s,o){return op(s,'refundRequest',{id:o.id,reason:'اختبار مراجعة الطلب'},A.m)}
 test('pending refund blocks delivery, delivery selection and dispatch; independent rejection reopens fulfillment',()=>{
  const s=enterpriseState(T),o=order(s);op(s,'deliverySelect',{id:o.id,mode:'DELIVERY'});const f=rf(s,o);
@@ -34,7 +35,7 @@ test('all unfulfilled advances remain committed, including orders without refund
 });
 test('repeat POS payment preserves selected delivery and order channel',()=>{
  const s=enterpriseState(T),q=op(s,'posQuote',{customerId:A.c.id,productId:'bar1',qty:1},A.p);
- assert.throws(()=>op(s,'payDemo',{quoteId:q.id}),/قناة/);
+ assert.throws(()=>op(s,'paymentStart',{quoteId:q.id}),/قناة/);
  const o=op(s,'posPay',{id:q.id},A.p);op(s,'deliverySelect',{id:o.id,mode:'DELIVERY'});
  op(s,'dispatchDelivery',{id:o.id},A.i);const d=o.dispatchId,cash=s.cash;
  assert.equal(op(s,'posPay',{id:q.id},A.p).id,o.id);assert.equal(o.deliveryMode,'DELIVERY');assert.equal(o.dispatchId,d);assert.equal(o.deliveryStatus,'DISPATCHED');assert.equal(s.cash,cash);assert.ok(operationalReview(s).ok);

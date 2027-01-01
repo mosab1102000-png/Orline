@@ -1,0 +1,57 @@
+{
+ "scenario": "quote response lost after server commit, then UI retry",
+ "steps": [
+  {
+   "name": "team login (customer-a)",
+   "ok": true
+  },
+  {
+   "name": "app opened in team mode",
+   "ok": true
+  },
+  {
+   "name": "lost response shows the reconnect screen (ambiguous, not a false success)",
+   "ok": true,
+   "detail": "لا يمكن تحميل سجل الحساب"
+  },
+  {
+   "name": "pending requestId kept in storage while outcome unknown",
+   "ok": true
+  },
+  {
+   "name": "retry shows the reservation",
+   "ok": true
+  },
+  {
+   "name": "same requestId sent on both attempts",
+   "ok": true,
+   "detail": [
+    "5996eaea-1aba-4339-afde-20e3f61986ee",
+    "5996eaea-1aba-4339-afde-20e3f61986ee"
+   ]
+  },
+  {
+   "name": "exactly one quote for that requestId",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "name": "exactly one unit reserved",
+   "ok": true,
+   "detail": {
+    "start": 10,
+    "now": 9
+   }
+  },
+  {
+   "name": "pending requestId cleared after terminal outcome",
+   "ok": true
+  },
+  {
+   "name": "no page errors",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "result": "PASS"
+}
