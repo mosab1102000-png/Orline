@@ -141,3 +141,27 @@ jobs:
           name: orline-ios-simulator-evidence
           path: evidence/ios/
           if-no-files-found: ignore
+
+  ios-connected:
+    if: ${{ inputs.targets != 'android' }}
+    runs-on: macos-latest
+    needs: tests
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build debug simulator app for the local HTTPS lab origin
+        env:
+          ORLINE_SERVER_URL: https://localhost:8443/
+        run: node scripts/build-native-lab.mjs ios
+      - name: Connected-mode checks (503, dropped connection, healthy) on iPhone simulator
+        run: bash scripts/ios-connected-smoke.sh
+      - name: Save connected-mode evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orline-ios-connected-evidence
+          path: evidence/ios-connected/
+          if-no-files-found: ignore
