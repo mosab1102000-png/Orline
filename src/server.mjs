@@ -14,7 +14,9 @@ import {VERSION} from '../public/core.js';
 import {enterpriseState,operate,viewEnterprise,safeResult,verifyPassport,roleNames,ensureEnterprise} from '../public/enterprise.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../public');
 const db=new DatabaseSync(process.env.ORLINE_DB||'./orline-demo.sqlite');
+// busy_timeout: a second process on the same file waits for the write lock (BEGIN IMMEDIATE) instead of failing with 'database is locked'.
 db.exec(`PRAGMA journal_mode=WAL;
+PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, state TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS workspaces(id TEXT PRIMARY KEY, state TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, role TEXT NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL);
