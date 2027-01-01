@@ -35,3 +35,22 @@ export function reconcileGateway(s,day,actual){
  const gross=xs=>xs.reduce((n,r)=>n+(r.event==='PAID'?r.amount:-r.amount),0),fees=rows.reduce((n,r)=>n+r.fee,0);
  return {day,rows,expected:expected.rows,unknownDates:expected.unknown.length,issues,matched:issues.length===0,expectedGross:gross(expected.rows),actualGross:gross(rows),fees,estimatedNet:gross(rows)-fees};
 }
+
+// Canonical intent of a self-service reservation: the fields that make two requests "the same operation".
+// Shared by the server (requestId replay check) and the app (keeping one requestId across ambiguous retries).
+export function quoteIntent(action,p={}){
+ const t=(v,max)=>String(v??'').trim().slice(0,max),gift=action==='giftQuote';
+ return JSON.stringify([action,t(p.productId,40),Number(p.qty),t(p.branchId||'SOHAG',40),gift?t(p.recipient,60):'',gift?t(p.message,180):'']);
+}
+// Client-side: one requestId per intent until a terminal outcome (success or a definite server answer).
+// An ambiguous failure (no response / unreadable response) keeps the id, so a retry cannot reserve twice.
+export function pendingRequests(store,newId,now=()=>Date.now(),key='orline.pendingRequests',ttlMs=15*60*1000){
+ const read=()=>{try{const m=JSON.parse(store.getItem(key)||'{}');return m&&typeof m==='object'?m:{}}catch{return {}}};
+ const write=m=>{try{store.setItem(key,JSON.stringify(m))}catch{}};
+ return {
+  idFor(intent){const m=read(),t=now();for(const [k,v] of Object.entries(m))if(!v||t-v.at>ttlMs)delete m[k];
+   if(!m[intent])m[intent]={id:newId(),at:t};write(m);return m[intent].id;},
+  settle(intent){const m=read();delete m[intent];write(m);},
+  pending(){return Object.keys(read()).length;}
+ };
+}
