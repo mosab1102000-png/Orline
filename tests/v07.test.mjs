@@ -22,7 +22,7 @@ test('pricing policy is maker-checker, changes only new offers and does not refr
 test('rejected price proposal does not change active price, and updates preserve approved rules',()=>{
  const s=enterpriseState(T),p=op(s,'policyPropose',pValues,mgr);
  op(s,'policyReview',{id:p.id,decision:'REJECTED',note:'رفض تدريبي'},fin);assert.equal(s.pricePolicy.id,'POL-BASE');
- const q=op(s,'policyPropose',pValues,mgr);review(s,q);op(s,'simulatePrice',{ref:760000,paused:false},mgr,2000);
+ const q=op(s,'policyPropose',pValues,mgr);review(s,q);const ref=op(s,'policyPropose',{kind:'REFERENCE',ref:760000,note:'تحديث المرجع'},mgr,2000);op(s,'policyReview',{id:ref.id,decision:'APPROVED',note:'اعتماد تدريبي'},fin,2000);
  assert.equal(s.price.ask,767000);assert.equal(s.price.skuPremiums.bar1,25000);assert.equal(s.pricePolicy.id,q.id);
 });
 test('risk policy can enforce gross acquisition floor and stricter price divergence',()=>{
