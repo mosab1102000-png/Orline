@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sandboxPay} from './sandbox-pay.mjs';
 import {readFile} from 'node:fs/promises';
 import {passportQR,normalizePassport,passportSVG} from '../public/qr.js';
 import {compareGold,portfolioDetails,makeReport,csvReport,demoReceipt} from '../public/reports.js';
@@ -21,7 +22,7 @@ test('CSV preserves unicode and escapes formulas, delimiters, quotes and negativ
 });
 test('customer report and receipt cannot expose another account and never contain acquisition cost of inventory',()=>{
  const s=enterpriseState(),a=actor('a','customer'),b=actor('b','customer'),inv=actor('inventory','inventory'),now=Date.now();
- const q=operate(s,'quote',{productId:'bar1',qty:1},now,a),o=operate(s,'payDemo',{quoteId:q.id},now,a);
+ const q=operate(s,'quote',{productId:'bar1',qty:1},now,a),o=sandboxPay(s,q.id,a,now);
  assert.equal(verifyPassport(s,o.unitIds[0]),null);
  operate(s,'deliverDemo',{orderId:o.id},now,inv);
  const own=viewEnterprise(s,a,now),other=viewEnterprise(s,b,now);

@@ -27,8 +27,12 @@ test('team HTTP flow uses authentication, shared stock, scoped accounts and dist
   assert.equal((await req('/api/team/state',cb)).state.academyProgress.length,0);assert.equal((await req('/api/team/state',fin)).state.academyProgress.length,0);assert.equal((await action(cb,'academyQuiz',{target,contentVersion,choices})).code,400);
   assert.equal((await action(ca,'academyBookmark',{target,contentVersion,bookmarked:true})).code,200);
   const q=await action(ca,'quote',{productId:'bar5',qty:1});assert.equal(q.code,200);
-  assert.equal((await action(cb,'payDemo',{quoteId:q.result.id})).code,400);
-  const pay=await action(ca,'payDemo',{quoteId:q.result.id});assert.equal(pay.code,200);assert.equal(pay.result.cost,undefined);
+  assert.equal((await action(cb,'paymentStart',{quoteId:q.result.id})).code,400);
+  // A team customer cannot self-declare payment; it goes through a sandbox session that settlement can match.
+  const self=await action(ca,'payDemo',{quoteId:q.result.id});assert.equal(self.code,400);assert.match(self.error,/جلسة الدفع/);
+  const intent=await action(ca,'paymentStart',{quoteId:q.result.id});assert.equal(intent.code,200);
+  const confirmed=await action(ca,'paymentConfirm',{id:intent.result.id,outcome:'APPROVE'});assert.equal(confirmed.code,200);assert.equal(confirmed.result.status,'PAID');
+  const pay={result:confirmed.state.orders.find(o=>o.id===confirmed.result.orderId)};assert.equal(pay.result.cost,undefined);assert.equal(pay.result.paymentIntentId,intent.result.id);
   assert.equal((await action(ca,'deliverDemo',{orderId:pay.result.id})).code,400);
   const delivered=await action(inv,'deliverDemo',{orderId:pay.result.id});assert.equal(delivered.code,200);
   const cs=await req('/api/team/state',ca),other=await req('/api/team/state',cb);

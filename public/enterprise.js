@@ -11,7 +11,7 @@ const eTxt=(v,max=120)=>String(v??'').trim().slice(0,max);
 const eId=prefix=>prefix+'-'+uid().replace(/-/g,'').slice(0,12).toUpperCase();
 const eLocal={id:'demo',role:'demo',name:'مستخدم المحاكاة'};
 export const roleNames={demo:'محاكاة حرة',cashier:'كاشير الفرع',customer:'عميل',merchant:'تاجر',supplier:'مورد',buyer:'مشتريات',inventory:'مراقب مخزون',finance:'مالية',manager:'مدير',compliance:'امتثال',auditor:'مراجع'};
-const retailActions=['profile','quote','cancelQuote','payDemo','paymentStart','paymentConfirm','paymentCancel','addGold','removeGold','buybackRequest','acceptBuyback','buybackCancel','alert','deleteAlert','goal','deleteGoal','ticket','giftQuote','familyGoal','learn','invoiceImport','deleteFamilyGoal','kycRequest','deliverySelect'];
+const retailActions=['profile','quote','cancelQuote','paymentStart','paymentConfirm','paymentCancel','addGold','removeGold','buybackRequest','acceptBuyback','buybackCancel','alert','deleteAlert','goal','deleteGoal','ticket','giftQuote','familyGoal','learn','invoiceImport','deleteFamilyGoal','kycRequest','deliverySelect'];
 const roleActions={
  customer:retailActions,
  merchant:[...retailActions,'tradeRequest','tradeAccept'],
@@ -147,7 +147,10 @@ export function gatewayHold(s){
 const controlsDuringReview=new Set(['settlementCreate','settlementReview','noticeRead','noticeReadAll','countOpen','countSubmit','closeApprove','incidentResolve','freezeOps','refundReject','closeDay']);
 const countLockActions=new Set(['paymentStart','paymentConfirm','posQuote','posPay','deliveryReturn','acceptBuyback','approvePO','refundRequest','dispatchDelivery','quote','payDemo','deliverDemo','settleBuybackDemo','receivePO','qcRelease','moveStock','transferReview','payPO','refundApprove','expense','giftQuote','tradeOffer','tradeAccept']);
 export function operate(s,action,p={},now=Date.now(),actor=eLocal){
- ensureEnterprise(s);expireEnterprise(s,now);eMust(s.mode==='DEMO','الإنتاج الحقيقي غير متاح');eMust(permitted(actor,action),'هذه الصلاحية غير متاحة لهذا الدور');
+ ensureEnterprise(s);expireEnterprise(s,now);eMust(s.mode==='DEMO','الإنتاج الحقيقي غير متاح');
+ // Direct payDemo is a self-declared payment: only the single-user simulation may use it. Team accounts pay through a sandbox payment session so settlement can match it.
+ eMust(action!=='payDemo'||actor.role==='demo','في وضع الفريق أكمل الدفع عبر جلسة الدفع التجريبية');
+ eMust(permitted(actor,action),'هذه الصلاحية غير متاحة لهذا الدور');
  if(['academyRead','academyBookmark','academyQuiz'].includes(action))return acProgressAction(s,action,p,now,actor);
  if(countLockActions.has(action)){
   eMust(!s.frozen&&!s.counts.some(c=>['OPEN','SUBMITTED'].includes(c.status)),'حركة الذهب والنقد متوقفة للمراجعة أو الجرد');
